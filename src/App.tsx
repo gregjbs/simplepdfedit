@@ -64,10 +64,14 @@ export default function App() {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const exportRequestRef = useRef(0)
 
   const open = useCallback(
     (file: File) => {
+      // Toute nouvelle ouverture invalide un export en cours.
+      exportRequestRef.current += 1
       setExportError(null)
+      setExporting(false)
 
       // Un fichier invalide est signalé par le hook sans détruire le document
       // courant : on ne réinitialise donc ni le nom ni les annotations.
@@ -111,8 +115,10 @@ export default function App() {
   }
 
   const handleClose = () => {
+    exportRequestRef.current += 1
     setFileName(null)
     setDragActive(false)
+    setExporting(false)
     setExportError(null)
     resetAnnotations()
     reset()
@@ -164,10 +170,13 @@ export default function App() {
   const handleExport = useCallback(async () => {
     if (!bytes || pages.length === 0) return
 
+    const requestId = ++exportRequestRef.current
     setExporting(true)
     setExportError(null)
     try {
       const exported = await exportPdf(bytes, pages, annotations)
+      if (requestId !== exportRequestRef.current) return
+
       const blob = new Blob([new Uint8Array(exported)], {
         type: 'application/pdf',
       })
@@ -180,13 +189,14 @@ export default function App() {
       anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (caught) {
+      if (requestId !== exportRequestRef.current) return
       setExportError(
         caught instanceof Error
           ? `Impossible d’exporter le PDF : ${caught.message}`
           : 'Impossible d’exporter le PDF.',
       )
     } finally {
-      setExporting(false)
+      if (requestId === exportRequestRef.current) setExporting(false)
     }
   }, [annotations, bytes, fileName, pages])
 
@@ -383,6 +393,13 @@ export default function App() {
           </>
         ) : null}
       </main>
+
+      {exporting ? (
+        <div className="export-overlay" role="status" aria-live="polite">
+          <span className="spinner" aria-hidden="true" />
+          <span>Export du PDF…</span>
+        </div>
+      ) : null}
     </div>
   )
 }

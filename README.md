@@ -29,10 +29,12 @@ npm run dev        # http://localhost:5173
 ## Limites connues
 
 - Les annotations sont **aplaties** dans le PDF exporté : elles ne sont plus éditables après téléchargement.
-- Toutes les pages sont rendues immédiatement (pas de rendu paresseux).
-- Une signature est insérée sur la page la plus proche du centre de l'écran.
+- Toutes les pages sont rendues immédiatement (pas de rendu paresseux) : préférer des documents de taille raisonnable.
+- La **page cible** (insertion de signature, effacement) est la page la plus proche du centre de l'écran ; la signature est centrée dans la partie visible de cette page.
+- Pendant l'export, l'interface est verrouillée : les modifications faites après le clic ne sont pas incluses.
 - L'édition se fait au pointeur (souris/tactile) ; le redimensionnement n'a pas d'équivalent clavier.
 - DPR plafonné à 2 pour limiter la mémoire.
+- Les PDF très exotiques (polices CJK non embarquées, CMaps) peuvent ne pas s'afficher correctement : ces ressources ne sont pas embarquées.
 
 ## Scripts
 
