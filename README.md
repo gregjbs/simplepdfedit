@@ -37,6 +37,9 @@ npm run dev        # http://localhost:5173
 - Un fichier invalide déposé **pendant un chargement** est ignoré : le chargement en cours continue.
 - L'édition se fait au pointeur (souris/tactile) ; le redimensionnement n'a pas d'équivalent clavier.
 - **Texte** : les retours à la ligne sont manuels (pas de retour automatique), la police est Helvetica et les caractères non encodables en WinAnsi (emoji, CJK) sont remplacés par `?` à l'export.
+- **Texte** : une création suivie d'une saisie compte comme deux étapes d'annulation ; ouvrir un autre PDF pendant une édition peut perdre la saisie en cours.
+- **Texte** : un texte très près d'un bord peut être partiellement coupé à l'écran (le PDF le clippe de la même façon) et le bouton de suppression recouvre la fin de la première ligne.
+- **Texte** : la police de l'aperçu (police système) peut différer légèrement des métriques Helvetica utilisées à l'export.
 - DPR plafonné à 2 pour limiter la mémoire.
 - Les PDF très exotiques (polices CJK non embarquées, CMaps) peuvent ne pas s'afficher correctement : ces ressources ne sont pas embarquées.
 
@@ -107,9 +110,9 @@ Ordre de merge : `feat/pdf-engine` → `feat/export` → `feat/pencil` → `feat
 
 ## Résultats
 
-- **269 tests unitaires** (Vitest) et **24 tests E2E** (Playwright) verts, dont des tests de bout en bout qui rouvrent le PDF téléchargé avec `pdf-lib` et `pdf.js` pour vérifier les tracés, les couleurs, les images, les textes et les rotations.
+- **271 tests unitaires** (Vitest) et **25 tests E2E** (Playwright) verts, dont des tests de bout en bout qui rouvrent le PDF téléchargé avec `pdf-lib` et `pdf.js` pour vérifier les tracés, les couleurs, les images, les textes et les rotations.
 - Build de production et lint verts.
-- Audit qualité indépendant final : **GO**. Les trois réserves majeures (ratio des signatures, conservation du document sur PDF invalide, déterminisme E2E) ont été corrigées et revérifiées par mesure.
+- Audit qualité indépendant final : **GO**, extension texte incluse. Les réserves majeures (ratio des signatures, conservation du document sur PDF invalide, déterminisme E2E, synchronisation des styles de texte) ont été corrigées et revérifiées par mesure.
 - Aucune requête réseau externe sur le parcours de référence.
 
 ## Stack
