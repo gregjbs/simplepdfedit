@@ -13,15 +13,23 @@ function makeFile(name: string, type: string): File {
 }
 
 /** Remplace le canvas 2D et `toDataURL` (jsdom ne les implémente pas). */
-function stubCanvas(): { drawImage: ReturnType<typeof vi.fn>; toDataURL: ReturnType<typeof vi.spyOn> } {
+function stubCanvas(): {
+  drawImage: ReturnType<typeof vi.fn>
+  toDataURL: ReturnType<typeof vi.spyOn>
+  canvases: HTMLCanvasElement[]
+} {
   const drawImage = vi.fn()
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
-    () => ({ drawImage }) as unknown as CanvasRenderingContext2D,
-  )
+  const canvases: HTMLCanvasElement[] = []
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    canvases.push(this)
+    return { drawImage } as unknown as CanvasRenderingContext2D
+  })
   const toDataURL = vi
     .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
     .mockImplementation(() => PNG_DATA_URL)
-  return { drawImage, toDataURL }
+  return { drawImage, toDataURL, canvases }
 }
 
 afterEach(() => {
@@ -56,7 +64,7 @@ describe('fileToSignatureImage', () => {
     const bitmap = { width: 300, height: 150, close: vi.fn() }
     const createImageBitmap = vi.fn().mockResolvedValue(bitmap)
     vi.stubGlobal('createImageBitmap', createImageBitmap)
-    const { drawImage, toDataURL } = stubCanvas()
+    const { drawImage, toDataURL, canvases } = stubCanvas()
     const file = makeFile('signature.jpg', 'image/jpeg')
 
     const result = await fileToSignatureImage(file)
@@ -64,8 +72,23 @@ describe('fileToSignatureImage', () => {
     expect(createImageBitmap).toHaveBeenCalledWith(file)
     expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 300, 150)
     expect(toDataURL).toHaveBeenCalledWith('image/png')
+    expect(canvases[0].width).toBe(300)
+    expect(canvases[0].height).toBe(150)
     expect(result).toEqual({ dataUrl: PNG_DATA_URL, width: 300, height: 150 })
     expect(bitmap.close).toHaveBeenCalled()
+  })
+
+  it('réduit le plus grand côté à 1600 px sans déformer le ratio', async () => {
+    const bitmap = { width: 4000, height: 3000, close: vi.fn() }
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap))
+    const { drawImage, canvases } = stubCanvas()
+
+    const result = await fileToSignatureImage(makeFile('grande.jpg', 'image/jpeg'))
+
+    expect(canvases[0].width).toBe(1600)
+    expect(canvases[0].height).toBe(1200)
+    expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 1600, 1200)
+    expect(result).toEqual({ dataUrl: PNG_DATA_URL, width: 1600, height: 1200 })
   })
 
   it('traduit une erreur de décodage en message lisible', async () => {
@@ -132,6 +155,25 @@ describe('makeSignature', () => {
     expect(signature.x).toBeCloseTo(0.45)
     expect(signature.y).toBeCloseTo(0.3)
     expect(signature.w / signature.h).toBeCloseTo(100 / 400)
+  })
+
+  it('garantit une hauteur minimale de 0,05 pour une image très large', () => {
+    const signature = makeSignature({ dataUrl: PNG_DATA_URL, width: 1200, height: 200 })
+
+    expect(signature.h).toBeCloseTo(0.05)
+    expect(signature.w).toBeCloseTo(0.3)
+    expect(signature.x).toBeCloseTo(0.35)
+    expect(signature.y).toBeCloseTo(0.475)
+    expect(signature.w / signature.h).toBeCloseTo(1200 / 200)
+  })
+
+  it('borne à 1 la largeur d’une image extrêmement large', () => {
+    const signature = makeSignature({ dataUrl: PNG_DATA_URL, width: 4000, height: 100 })
+
+    expect(signature.h).toBeCloseTo(0.05)
+    expect(signature.w).toBe(1)
+    expect(signature.x).toBeCloseTo(0)
+    expect(signature.y).toBeCloseTo(0.475)
   })
 
   it('génère un identifiant distinct à chaque appel', () => {
