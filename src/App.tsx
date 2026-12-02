@@ -1,20 +1,78 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent } from 'react'
 import { usePdfDocument } from './hooks/usePdfDocument'
+import { useAnnotations } from './hooks/useAnnotations'
 import { PdfViewer } from './components/PdfViewer'
+import { DrawingCanvas } from './components/DrawingCanvas'
+import { SignatureLayer } from './components/SignatureLayer'
+import { Toolbar } from './components/Toolbar'
+import { exportPdf, buildFileName } from './lib/exportPdf'
+import { makeSignature, type SignatureImage } from './lib/image'
+import {
+  DEFAULT_PENCIL,
+  getPageAnnotations,
+  type PencilOptions,
+  type Tool,
+} from './types'
+import './styles.css'
+
+/** Index de la page la plus proche du centre du viewport. */
+function getActivePageIndex(): number {
+  if (typeof document === 'undefined') return 0
+
+  const nodes = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-testid="pdf-page"]'),
+  )
+  if (nodes.length === 0) return 0
+
+  const viewportCenter = window.innerHeight / 2
+  let bestIndex = 0
+  let bestDistance = Number.POSITIVE_INFINITY
+
+  for (const node of nodes) {
+    const rect = node.getBoundingClientRect()
+    const distance = Math.abs((rect.top + rect.bottom) / 2 - viewportCenter)
+    if (distance < bestDistance) {
+      bestDistance = distance
+      const index = Number(node.dataset.pageIndex)
+      if (Number.isInteger(index)) bestIndex = index
+    }
+  }
+
+  return bestIndex
+}
 
 export default function App() {
-  const { status, doc, pages, error, openFile, reset } = usePdfDocument()
+  const { status, bytes, doc, pages, error, openFile, reset } = usePdfDocument()
+  const {
+    annotations,
+    canUndo,
+    undo,
+    addStroke,
+    addSignature,
+    updateSignature,
+    removeSignature,
+    clearPage,
+    reset: resetAnnotations,
+  } = useAnnotations()
+
   const [fileName, setFileName] = useState<string | null>(null)
+  const [tool, setTool] = useState<Tool>('pencil')
+  const [pencil, setPencil] = useState<PencilOptions>(DEFAULT_PENCIL)
   const [dragActive, setDragActive] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const open = useCallback(
     (file: File) => {
       setFileName(file.name)
+      setExportError(null)
+      setTool('pencil')
+      resetAnnotations()
       void openFile(file)
     },
-    [openFile],
+    [openFile, resetAnnotations],
   )
 
   const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -46,8 +104,53 @@ export default function App() {
   const handleClose = () => {
     setFileName(null)
     setDragActive(false)
+    setExportError(null)
+    resetAnnotations()
     reset()
   }
+
+  const handleSignatureSelect = useCallback(
+    (image: SignatureImage) => {
+      addSignature(getActivePageIndex(), makeSignature(image))
+      setTool('signature')
+    },
+    [addSignature],
+  )
+
+  const handleClearPage = () => {
+    clearPage(getActivePageIndex())
+  }
+
+  const handleExport = useCallback(async () => {
+    if (!bytes || pages.length === 0) return
+
+    setExporting(true)
+    setExportError(null)
+    try {
+      const exported = await exportPdf(bytes, pages, annotations)
+      const blob = new Blob([new Uint8Array(exported)], {
+        type: 'application/pdf',
+      })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = buildFileName(fileName ?? 'document.pdf')
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (caught) {
+      setExportError(
+        caught instanceof Error
+          ? `Impossible d’exporter le PDF : ${caught.message}`
+          : 'Impossible d’exporter le PDF.',
+      )
+    } finally {
+      setExporting(false)
+    }
+  }, [annotations, bytes, fileName, pages])
+
+  const hasAnnotations = Object.keys(annotations).length > 0
 
   return (
     <div className="app">
@@ -87,6 +190,23 @@ export default function App() {
           onChange={handleInputChange}
         />
       </header>
+
+      {status === 'ready' ? (
+        <Toolbar
+          tool={tool}
+          onToolChange={setTool}
+          pencil={pencil}
+          onPencilChange={setPencil}
+          onSignatureSelect={handleSignatureSelect}
+          canUndo={canUndo}
+          canClear={hasAnnotations}
+          exporting={exporting}
+          exportError={exportError}
+          onUndo={undo}
+          onClearPage={handleClearPage}
+          onExport={() => void handleExport()}
+        />
+      ) : null}
 
       <main
         className={`workspace${dragActive ? ' drag-active' : ''}`}
@@ -153,7 +273,54 @@ export default function App() {
         ) : null}
 
         {status === 'ready' && doc ? (
-          <PdfViewer doc={doc} pages={pages} />
+          <PdfViewer
+            doc={doc}
+            pages={pages}
+            renderOverlay={(pageIndex, size) => {
+              const page = pages[pageIndex]
+              const pageAnnotations = getPageAnnotations(annotations, pageIndex)
+              // L'épaisseur du trait se met à l'échelle de la largeur AFFICHÉE
+              // (rotation comprise), pas de la largeur non pivotée.
+              const displayedWidthPt =
+                page.rotation === 90 || page.rotation === 270
+                  ? page.heightPt
+                  : page.widthPt
+
+              return (
+                <div
+                  className="page-annotations"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <SignatureLayer
+                    pageIndex={pageIndex}
+                    width={size.width}
+                    height={size.height}
+                    active={tool === 'signature'}
+                    signatures={pageAnnotations.signatures}
+                    onChange={(id, rect) =>
+                      updateSignature(pageIndex, id, rect)
+                    }
+                    onRemove={(id) => removeSignature(pageIndex, id)}
+                  />
+                  <DrawingCanvas
+                    pageIndex={pageIndex}
+                    width={size.width}
+                    height={size.height}
+                    pageWidthPt={displayedWidthPt}
+                    active={tool === 'pencil'}
+                    color={pencil.color}
+                    widthPt={pencil.width}
+                    strokes={pageAnnotations.strokes}
+                    onCommit={(stroke) => addStroke(pageIndex, stroke)}
+                  />
+                </div>
+              )
+            }}
+          />
         ) : null}
       </main>
     </div>

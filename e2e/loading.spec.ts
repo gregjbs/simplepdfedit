@@ -13,7 +13,7 @@ test('charge un PDF local et affiche les 3 pages', async ({ page }) => {
 
   for (let index = 0; index < 3; index++) {
     await expect(pages.nth(index)).toBeVisible()
-    await expect(pages.nth(index).locator('canvas')).toBeVisible()
+    await expect(pages.nth(index).locator('canvas.pdf-canvas')).toBeVisible()
     await expect(pages.nth(index)).toHaveAttribute(
       'data-page-index',
       String(index),
@@ -22,7 +22,7 @@ test('charge un PDF local et affiche les 3 pages', async ({ page }) => {
 
   const canvasSize = await pages
     .first()
-    .locator('canvas')
+    .locator('canvas.pdf-canvas')
     .evaluate((canvas) => {
       const element = canvas as HTMLCanvasElement
       return {
