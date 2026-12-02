@@ -120,10 +120,41 @@ export default function App() {
 
   const handleSignatureSelect = useCallback(
     (image: SignatureImage) => {
-      addSignature(getActivePageIndex(), makeSignature(image))
+      const pageIndex = getActivePageIndex()
+      const page = pages[pageIndex]
+      if (!page) return
+
+      // L'aspect à utiliser est celui de la page AFFICHÉE (rotation comprise),
+      // pour que la signature ne soit pas déformée.
+      const isQuarterTurn = page.rotation === 90 || page.rotation === 270
+      const displayedWidthPt = isQuarterTurn ? page.heightPt : page.widthPt
+      const displayedHeightPt = isQuarterTurn ? page.widthPt : page.heightPt
+
+      const signature = makeSignature(
+        image,
+        displayedWidthPt / displayedHeightPt,
+      )
+
+      // Centre verticalement la signature dans la partie VISIBLE de la page,
+      // pour qu'elle apparaisse immédiatement à l'écran.
+      const pageElement = document.querySelector<HTMLElement>(
+        `[data-testid="pdf-page"][data-page-index="${pageIndex}"]`,
+      )
+      if (pageElement) {
+        const rect = pageElement.getBoundingClientRect()
+        const visibleTop = Math.max(rect.top, 0)
+        const visibleBottom = Math.min(rect.bottom, window.innerHeight)
+        if (rect.height > 0 && visibleBottom > visibleTop) {
+          const centerY = (visibleTop + visibleBottom) / 2
+          const ratio = (centerY - rect.top) / rect.height - signature.h / 2
+          signature.y = Math.min(Math.max(ratio, 0), 1 - signature.h)
+        }
+      }
+
+      addSignature(pageIndex, signature)
       setTool('signature')
     },
-    [addSignature],
+    [addSignature, pages],
   )
 
   const handleClearPage = () => {

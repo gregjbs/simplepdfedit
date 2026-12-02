@@ -4,6 +4,8 @@ import type { Locator, Page } from '@playwright/test'
 const fixture = (name: string) => `public/fixtures/${name}`
 
 async function loadFixture(page: Page, name: string) {
+  // L'application est déjà montée : l'empty state sert de marqueur de départ.
+  await expect(page.getByTestId('empty-state')).toBeVisible()
   await page.getByTestId('pdf-input').setInputFiles(fixture(name))
 }
 
@@ -136,6 +138,7 @@ test('affiche une erreur explicite pour un fichier qui n’est pas un PDF', asyn
   page,
 }) => {
   await page.goto('/')
+  await expect(page.getByTestId('empty-state')).toBeVisible()
 
   await page.getByTestId('pdf-input').setInputFiles({
     name: 'notes.txt',
@@ -149,6 +152,7 @@ test('affiche une erreur explicite pour un fichier qui n’est pas un PDF', asyn
 
 test('affiche une erreur explicite pour un PDF corrompu', async ({ page }) => {
   await page.goto('/')
+  await expect(page.getByTestId('empty-state')).toBeVisible()
 
   await page.getByTestId('pdf-input').setInputFiles({
     name: 'broken.pdf',
