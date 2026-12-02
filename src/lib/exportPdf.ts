@@ -182,8 +182,9 @@ export async function exportPdf(
   pages: PdfPageInfo[],
   annotations: Annotations,
 ): Promise<Uint8Array> {
-  // Copie défensive : le buffer de l'appelant ne doit jamais être muté.
-  const pdfDoc = await PDFDocument.load(original.slice())
+  // Copie défensive indépendante du type d'entrée (Uint8Array ou Buffer) :
+  // `Buffer.prototype.slice` renvoie une vue partagée, pas une copie.
+  const pdfDoc = await PDFDocument.load(new Uint8Array(original))
   const pdfPages = pdfDoc.getPages()
   const imageCache = new Map<string, PDFImage>()
 
