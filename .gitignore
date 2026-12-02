@@ -28,3 +28,6 @@ test-results
 playwright-report
 blob-report
 coverage
+
+# Artefacts du serveur Playwright MCP
+.playwright-mcp
