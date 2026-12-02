@@ -8,6 +8,7 @@ import { SignatureLayer } from './components/SignatureLayer'
 import { Toolbar } from './components/Toolbar'
 import { exportPdf, buildFileName } from './lib/exportPdf'
 import { makeSignature, type SignatureImage } from './lib/image'
+import { isPdfFile } from './lib/pdfRender'
 import {
   DEFAULT_PENCIL,
   getPageAnnotations,
@@ -66,8 +67,16 @@ export default function App() {
 
   const open = useCallback(
     (file: File) => {
-      setFileName(file.name)
       setExportError(null)
+
+      // Un fichier invalide est signalé par le hook sans détruire le document
+      // courant : on ne réinitialise donc ni le nom ni les annotations.
+      if (!isPdfFile(file)) {
+        void openFile(file)
+        return
+      }
+
+      setFileName(file.name)
       setTool('pencil')
       resetAnnotations()
       void openFile(file)

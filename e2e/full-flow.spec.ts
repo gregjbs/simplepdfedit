@@ -54,6 +54,38 @@ async function originalDoc(file: string) {
   return PDFDocument.load(await readFile(`${FIXTURES}/${file}`))
 }
 
+test('annonce le document chargé', async ({ page }) => {
+  await openPdf(page, '3-pages.pdf')
+
+  await expect(page.getByTestId('ready-status')).toContainText(
+    'Document chargé, 3 pages',
+  )
+})
+
+test('un fichier invalide ne détruit ni le document ni les annotations', async ({
+  page,
+}) => {
+  await openPdf(page, '3-pages.pdf')
+  await drawStroke(page)
+
+  await page.getByTestId('pdf-input').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('ceci n’est pas un PDF'),
+  })
+
+  await expect(page.getByRole('alert')).toContainText(/pas un PDF/i)
+  await expect(page.getByTestId('pdf-page')).toHaveCount(3)
+
+  const { bytes } = await exportPdfBytes(page)
+  const exported = await PDFDocument.load(bytes)
+  const original = await originalDoc('3-pages.pdf')
+
+  expect(strokeOperatorCount(pageContent(exported, 0))).toBe(
+    strokeOperatorCount(pageContent(original, 0)) + 1,
+  )
+})
+
 test('dessine un trait bleu et le grave dans le PDF exporté', async ({ page }) => {
   await openPdf(page, '3-pages.pdf')
 
