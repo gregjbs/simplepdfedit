@@ -43,6 +43,20 @@ export type Annotations = Record<number, PageAnnotations>
 
 export type Tool = 'pencil' | 'signature'
 
+export type Rotation = 0 | 90 | 180 | 270
+
+/**
+ * Métadonnées d'une page, telles que renvoyées par le moteur PDF.
+ * `widthPt` / `heightPt` sont les dimensions NON pivotées (points PDF).
+ * La rotation est celle de la page (`/Rotate`).
+ */
+export type PdfPageInfo = {
+  index: number
+  widthPt: number
+  heightPt: number
+  rotation: Rotation
+}
+
 export type PencilOptions = {
   color: string
   /** Épaisseur en points PDF. */
