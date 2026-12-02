@@ -84,6 +84,7 @@ function strokeOnly(
     0: {
       signatures: [],
       strokes: [{ id: 'stroke', color, width, points }],
+      texts: [],
     },
   }
 }
@@ -93,6 +94,7 @@ function signatureOnly(rect = REF_RECT): Annotations {
     0: {
       signatures: [{ id: 'sig', dataUrl: SIGNATURE_PNG, ...rect }],
       strokes: [],
+      texts: [],
     },
   }
 }
@@ -267,6 +269,7 @@ const sampleAnnotations: Annotations = {
         ],
       },
     ],
+    texts: [],
   },
 }
 
@@ -307,6 +310,7 @@ describe('exportPdf', () => {
     const annotations: Annotations = {
       1: {
         signatures: [],
+        texts: [],
         strokes: [
           {
             id: 'stroke-rotated',
@@ -354,6 +358,7 @@ describe('exportPdf', () => {
     const annotations: Annotations = {
       0: {
         signatures: [],
+        texts: [],
         strokes: [
           {
             id: 'dot',
@@ -396,6 +401,7 @@ describe('exportPdf', () => {
     const annotations: Annotations = {
       0: {
         signatures: [],
+        texts: [],
         strokes: [
           {
             id: 'bad-color',
@@ -422,6 +428,7 @@ describe('exportPdf', () => {
     const annotations: Annotations = {
       0: {
         signatures: [],
+        texts: [],
         strokes: [
           {
             id: 'short-color',
@@ -564,12 +571,14 @@ describe('cache des images', () => {
           { id: 'sig-a', dataUrl: SIGNATURE_PNG, x: 0.1, y: 0.1, w: 0.2, h: 0.1 },
         ],
         strokes: [],
+        texts: [],
       },
       1: {
         signatures: [
           { id: 'sig-b', dataUrl: SIGNATURE_PNG, x: 0.2, y: 0.2, w: 0.2, h: 0.1 },
         ],
         strokes: [],
+        texts: [],
       },
     }
 
@@ -600,6 +609,7 @@ describe('cas limites', () => {
           { id: 'bad', dataUrl, x: 0.1, y: 0.1, w: 0.2, h: 0.1 },
         ],
         strokes: [],
+        texts: [],
       },
     }
 
@@ -634,6 +644,7 @@ describe('cas limites', () => {
     const original = await buildSinglePageOriginal(0)
     const pageAnnotations: PageAnnotations = {
       signatures: [],
+      texts: [],
       strokes: [
         {
           id: 'ignored',
@@ -704,6 +715,243 @@ describe('cas limites', () => {
     const reloaded = await PDFDocument.load(exported)
     expect(reloaded.getPageCount()).toBe(2)
     expect(reloaded.getPage(1).getRotation().angle).toBe(90)
+  })
+})
+
+describe('textes exportés', () => {
+  type TextPlacement = {
+    text: string
+    x: number
+    y: number
+    size: number
+    angle: number
+    color: { r: number; g: number; b: number }
+  }
+
+  function textOnly(
+    texts: Array<{
+      text: string
+      x?: number
+      y?: number
+      size?: number
+      color?: string
+    }>,
+  ): Annotations {
+    return {
+      0: {
+        signatures: [],
+        strokes: [],
+        texts: texts.map((entry, index) => ({
+          id: `text-${index}`,
+          text: entry.text,
+          x: entry.x ?? 0.25,
+          y: entry.y ?? 0.25,
+          size: entry.size ?? 14,
+          color: entry.color ?? '#111111',
+        })),
+      },
+    }
+  }
+
+  function decodeWinAnsi(hex: string): string {
+    const bytes = new Uint8Array(
+      (hex.match(/../g) ?? []).map((pair) => Number.parseInt(pair, 16)),
+    )
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+
+  /** Extrait chaque bloc BT…ET du flux (texte, position, taille, rotation). */
+  function readTextPlacements(content: string): TextPlacement[] {
+    const placements: TextPlacement[] = []
+    const blocks = content.match(/BT[\s\S]*?ET/g) ?? []
+
+    for (const block of blocks) {
+      const matrix = /([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) Tm/.exec(
+        block,
+      )
+      const font = /\/\S+ ([-\d.]+) Tf/.exec(block)
+      const fill = /([-\d.]+) ([-\d.]+) ([-\d.]+) rg/.exec(block)
+      const hex = /<([0-9a-fA-F]*)> Tj/.exec(block)
+      if (!matrix || !font || !fill || !hex) continue
+
+      const [a, b] = [Number(matrix[1]), Number(matrix[2])]
+      placements.push({
+        text: decodeWinAnsi(hex[1]),
+        x: Number(matrix[5]),
+        y: Number(matrix[6]),
+        size: Number(font[1]),
+        angle: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360,
+        color: {
+          r: Number(fill[1]),
+          g: Number(fill[2]),
+          b: Number(fill[3]),
+        },
+      })
+    }
+
+    return placements
+  }
+
+  function fontCount(doc: PDFDocument, index: number): number {
+    const resources = doc.getPage(index).node.Resources()
+    const fonts = resources?.lookup(PDFName.of('Font'))
+    if (!(fonts instanceof PDFDict)) return 0
+    return fonts.keys().length
+  }
+
+  it.each([0, 90, 180, 270] as Rotation[])(
+    'grave le texte, la police et la couleur (R%i)',
+    async (rotation) => {
+      const original = await buildSinglePageOriginal(rotation)
+      const exported = await exportPdf(
+        original,
+        singlePage(rotation),
+        textOnly([{ text: 'Bonjour', color: '#1d4ed8' }]),
+      )
+      const reloaded = await PDFDocument.load(exported)
+      const content = readContent(reloaded, 0)
+      const placements = readTextPlacements(content)
+
+      expect(placements).toHaveLength(1)
+      expect(placements[0].text).toBe('Bonjour')
+      expect(placements[0].size).toBe(14)
+      expect(placements[0].angle).toBeCloseTo(rotation, 4)
+      expect(placements[0].color.b).toBeCloseTo(216 / 255, 6)
+      expect(fontCount(reloaded, 0)).toBe(1)
+      expect(content).toContain('/Helvetica')
+      expect(readContent(reloaded, 0)).toContain('Tj')
+    },
+  )
+
+  it('ancre la première ligne à 0,9 taille sous le coin haut-gauche (R0)', async () => {
+    const original = await buildSinglePageOriginal(0)
+    const exported = await exportPdf(
+      original,
+      singlePage(0),
+      textOnly([{ text: 'Bonjour' }]),
+    )
+    const reloaded = await PDFDocument.load(exported)
+    const [placement] = readTextPlacements(readContent(reloaded, 0))
+
+    // x = 0,25 × 200 = 50 ; y = (0,25 × 100 + 0,9 × 14) = 37,6 affiché,
+    // soit 100 − 37,6 = 62,4 en coordonnées PDF.
+    expect(placement.x).toBeCloseTo(50, 6)
+    expect(placement.y).toBeCloseTo(62.4, 6)
+  })
+
+  it('assortit les ancres des quatre rotations', async () => {
+    const expected: Record<Rotation, { x: number; y: number; angle: number }> = {
+      0: { x: 50, y: 62.4, angle: 0 },
+      90: { x: 62.6, y: 25, angle: 90 },
+      180: { x: 150, y: 37.6, angle: 180 },
+      270: { x: 137.4, y: 75, angle: 270 },
+    }
+
+    for (const rotation of [0, 90, 180, 270] as Rotation[]) {
+      const original = await buildSinglePageOriginal(rotation)
+      const exported = await exportPdf(
+        original,
+        singlePage(rotation),
+        textOnly([{ text: 'Bonjour' }]),
+      )
+      const reloaded = await PDFDocument.load(exported)
+      const [placement] = readTextPlacements(readContent(reloaded, 0))
+
+      expect(placement.x).toBeCloseTo(expected[rotation].x, 6)
+      expect(placement.y).toBeCloseTo(expected[rotation].y, 6)
+      expect(placement.angle).toBeCloseTo(expected[rotation].angle, 4)
+    }
+  })
+
+  it('gère plusieurs lignes, les accents et ignore les lignes vides', async () => {
+    const original = await buildSinglePageOriginal(0)
+    const exported = await exportPdf(
+      original,
+      singlePage(0),
+      textOnly([
+        { text: 'Première ligne\n\nDeuxième ligne', y: 0.2, size: 20 },
+      ]),
+    )
+    const reloaded = await PDFDocument.load(exported)
+    const placements = readTextPlacements(readContent(reloaded, 0))
+
+    expect(placements.map((placement) => placement.text)).toEqual([
+      'Première ligne',
+      'Deuxième ligne',
+    ])
+    expect(placements[0].size).toBe(20)
+    // Interligne 1,2 × 20 = 24 points, vers le bas (donc y diminue).
+    expect(placements[0].y - placements[1].y).toBeCloseTo(24, 6)
+    expect(fontCount(reloaded, 0)).toBe(1)
+  })
+
+  it('sanitise les caractères non encodables en WinAnsi', async () => {
+    const original = await buildSinglePageOriginal(0)
+    const exported = await exportPdf(
+      original,
+      singlePage(0),
+      textOnly([{ text: 'Salut 😀 你好' }]),
+    )
+    const reloaded = await PDFDocument.load(exported)
+    const [placement] = readTextPlacements(readContent(reloaded, 0))
+
+    expect(placement.text).toBe('Salut ? ??')
+  })
+
+  it('ignore un texte vide ou composé d’espaces', async () => {
+    const original = await buildSinglePageOriginal(0)
+    const exported = await exportPdf(
+      original,
+      singlePage(0),
+      textOnly([{ text: '' }, { text: '   \n  ' }]),
+    )
+    const reloaded = await PDFDocument.load(exported)
+
+    expect(readContent(reloaded, 0)).toBe('')
+    expect(fontCount(reloaded, 0)).toBe(0)
+  })
+
+  it('dessine les textes après les tracés et les signatures', async () => {
+    const original = await buildOriginal()
+    const annotations: Annotations = {
+      0: {
+        signatures: [
+          { id: 'sig', dataUrl: SIGNATURE_PNG, ...REF_RECT },
+        ],
+        strokes: [
+          {
+            id: 'stroke',
+            color: '#111111',
+            width: 2,
+            points: [
+              { x: 0.1, y: 0.1 },
+              { x: 0.2, y: 0.2 },
+            ],
+          },
+        ],
+        texts: [
+          { id: 'text', text: 'Après', x: 0.3, y: 0.3, size: 14, color: '#111111' },
+        ],
+      },
+    }
+
+    const exported = await exportPdf(original, buildPages(), annotations)
+    const reloaded = await PDFDocument.load(exported)
+    const content = readContent(reloaded, 0)
+
+    expect(content.indexOf('Do')).toBeGreaterThanOrEqual(0)
+    expect(content.indexOf('Do')).toBeLessThan(content.indexOf(' Tj'))
+    expect(content.indexOf(' m')).toBeLessThan(content.indexOf(' Tj'))
+  })
+
+  it('n’altère pas les annotations d’entrée', async () => {
+    const original = await buildSinglePageOriginal(0)
+    const annotations = textOnly([{ text: 'Bonjour' }])
+    const snapshot = JSON.parse(JSON.stringify(annotations))
+
+    await exportPdf(original, singlePage(0), annotations)
+
+    expect(annotations).toEqual(snapshot)
   })
 })
 

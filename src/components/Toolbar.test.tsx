@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_PENCIL } from '../types'
+import { DEFAULT_PENCIL, DEFAULT_TEXT } from '../types'
 import { Toolbar, type ToolbarProps } from './Toolbar'
 
 function props(overrides: Partial<ToolbarProps> = {}): ToolbarProps {
@@ -9,6 +9,8 @@ function props(overrides: Partial<ToolbarProps> = {}): ToolbarProps {
     onToolChange: vi.fn(),
     pencil: DEFAULT_PENCIL,
     onPencilChange: vi.fn(),
+    text: DEFAULT_TEXT,
+    onTextChange: vi.fn(),
     onSignatureSelect: vi.fn(),
     canUndo: false,
     canClear: false,
@@ -39,6 +41,15 @@ describe('Toolbar', () => {
     )
   })
 
+  it('expose aussi l’outil Texte', () => {
+    render(<Toolbar {...props({ tool: 'text' })} />)
+
+    expect(screen.getByRole('button', { name: 'Texte' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
   it('change d’outil au clic', () => {
     const onToolChange = vi.fn()
     render(<Toolbar {...props({ onToolChange })} />)
@@ -46,6 +57,15 @@ describe('Toolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Signature' }))
 
     expect(onToolChange).toHaveBeenCalledWith('signature')
+  })
+
+  it('active l’outil Texte au clic', () => {
+    const onToolChange = vi.fn()
+    render(<Toolbar {...props({ onToolChange })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Texte' }))
+
+    expect(onToolChange).toHaveBeenCalledWith('text')
   })
 
   it('affiche les réglages du crayon uniquement en mode crayon', () => {
@@ -56,6 +76,29 @@ describe('Toolbar', () => {
     expect(
       screen.queryByRole('group', { name: 'Réglages du crayon' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('affiche les réglages du texte uniquement en mode texte', () => {
+    const { rerender } = render(<Toolbar {...props({ tool: 'text' })} />)
+    expect(
+      screen.getByRole('group', { name: 'Réglages du texte' }),
+    ).toBeInTheDocument()
+
+    rerender(<Toolbar {...props({ tool: 'pencil' })} />)
+    expect(
+      screen.queryByRole('group', { name: 'Réglages du texte' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('transmet les changements de taille et de couleur du texte', () => {
+    const onTextChange = vi.fn()
+    render(<Toolbar {...props({ tool: 'text', onTextChange })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Taille 20' }))
+    expect(onTextChange).toHaveBeenCalledWith({ size: 20, color: '#111111' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Couleur rouge' }))
+    expect(onTextChange).toHaveBeenCalledWith({ size: 14, color: '#dc2626' })
   })
 
   it('désactive Annuler et Effacer la page sans contenu', () => {

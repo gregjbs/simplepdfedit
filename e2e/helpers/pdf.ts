@@ -7,6 +7,7 @@ import {
   PDFRef,
   decodePDFRawStream,
 } from 'pdf-lib'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 
 /**
  * Outils de relecture d'un PDF exporté, utilisés par les tests E2E.
@@ -60,4 +61,45 @@ export function imageXObjectCount(doc: PDFDocument, pageIndex: number): number {
   const xObjects = resources?.lookup(PDFName.of('XObject'))
   if (!(xObjects instanceof PDFDict)) return 0
   return xObjects.keys().length
+}
+
+/** Nombre de commandes de texte (`Tj`/`TJ`) dans le contenu décodé. */
+export function textOperatorCount(content: string): number {
+  return (content.match(/(?:^|\s)(?:Tj|TJ)(?:\s|$)/g) ?? []).length
+}
+
+export type ExtractedText = {
+  str: string
+  /** Matrice de texte [a, b, c, d, e, f]. */
+  transform: number[]
+}
+
+/**
+ * Extrait le texte d'une page avec pdf.js, en mémoire et sans worker.
+ * Sert aux E2E pour vérifier le contenu réellement lisible du PDF exporté.
+ */
+export async function extractPageText(
+  bytes: Uint8Array,
+  pageIndex: number,
+): Promise<ExtractedText[]> {
+  const task = getDocument({
+    data: bytes,
+    useSystemFonts: true,
+    isEvalSupported: false,
+    disableFontFace: true,
+  })
+  const doc = await task.promise
+
+  try {
+    const page = await doc.getPage(pageIndex + 1)
+    const content = await page.getTextContent()
+    return content.items
+      .filter(
+        (item): item is typeof item & { str: string; transform: number[] } =>
+          'str' in item && typeof item.str === 'string',
+      )
+      .map((item) => ({ str: item.str, transform: item.transform }))
+  } finally {
+    await task.destroy()
+  }
 }
