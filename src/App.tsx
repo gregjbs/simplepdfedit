@@ -208,6 +208,12 @@ export default function App() {
         />
       ) : null}
 
+      {status === 'ready' && error ? (
+        <p className="app-banner" role="alert">
+          {error}
+        </p>
+      ) : null}
+
       <main
         className={`workspace${dragActive ? ' drag-active' : ''}`}
         data-testid="dropzone"
@@ -273,54 +279,68 @@ export default function App() {
         ) : null}
 
         {status === 'ready' && doc ? (
-          <PdfViewer
-            doc={doc}
-            pages={pages}
-            renderOverlay={(pageIndex, size) => {
-              const page = pages[pageIndex]
-              const pageAnnotations = getPageAnnotations(annotations, pageIndex)
-              // L'épaisseur du trait se met à l'échelle de la largeur AFFICHÉE
-              // (rotation comprise), pas de la largeur non pivotée.
-              const displayedWidthPt =
-                page.rotation === 90 || page.rotation === 270
-                  ? page.heightPt
-                  : page.widthPt
+          <>
+            <p
+              className="visually-hidden"
+              role="status"
+              aria-live="polite"
+              data-testid="ready-status"
+            >
+              Document chargé, {pages.length} page
+              {pages.length > 1 ? 's' : ''}.
+            </p>
+            <PdfViewer
+              doc={doc}
+              pages={pages}
+              renderOverlay={(pageIndex, size) => {
+                const page = pages[pageIndex]
+                const pageAnnotations = getPageAnnotations(
+                  annotations,
+                  pageIndex,
+                )
+                // L'épaisseur du trait se met à l'échelle de la largeur
+                // AFFICHÉE (rotation comprise), pas de la largeur non pivotée.
+                const displayedWidthPt =
+                  page.rotation === 90 || page.rotation === 270
+                    ? page.heightPt
+                    : page.widthPt
 
-              return (
-                <div
-                  className="page-annotations"
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    pointerEvents: 'none',
-                  }}
-                >
-                  <SignatureLayer
-                    pageIndex={pageIndex}
-                    width={size.width}
-                    height={size.height}
-                    active={tool === 'signature'}
-                    signatures={pageAnnotations.signatures}
-                    onChange={(id, rect) =>
-                      updateSignature(pageIndex, id, rect)
-                    }
-                    onRemove={(id) => removeSignature(pageIndex, id)}
-                  />
-                  <DrawingCanvas
-                    pageIndex={pageIndex}
-                    width={size.width}
-                    height={size.height}
-                    pageWidthPt={displayedWidthPt}
-                    active={tool === 'pencil'}
-                    color={pencil.color}
-                    widthPt={pencil.width}
-                    strokes={pageAnnotations.strokes}
-                    onCommit={(stroke) => addStroke(pageIndex, stroke)}
-                  />
-                </div>
-              )
-            }}
-          />
+                return (
+                  <div
+                    className="page-annotations"
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <SignatureLayer
+                      pageIndex={pageIndex}
+                      width={size.width}
+                      height={size.height}
+                      active={tool === 'signature'}
+                      signatures={pageAnnotations.signatures}
+                      onChange={(id, rect) =>
+                        updateSignature(pageIndex, id, rect)
+                      }
+                      onRemove={(id) => removeSignature(pageIndex, id)}
+                    />
+                    <DrawingCanvas
+                      pageIndex={pageIndex}
+                      width={size.width}
+                      height={size.height}
+                      pageWidthPt={displayedWidthPt}
+                      active={tool === 'pencil'}
+                      color={pencil.color}
+                      widthPt={pencil.width}
+                      strokes={pageAnnotations.strokes}
+                      onCommit={(stroke) => addStroke(pageIndex, stroke)}
+                    />
+                  </div>
+                )
+              }}
+            />
+          </>
         ) : null}
       </main>
     </div>
