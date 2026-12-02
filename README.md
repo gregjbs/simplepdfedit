@@ -9,6 +9,31 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
+## Fonctionnalités
+
+- Ouvrir un PDF par le bouton **Ouvrir un PDF** ou par glisser-déposer.
+- **Crayon** : tracé libre, 3 couleurs (noir, bleu, rouge) et 3 épaisseurs.
+- **Signature** : import d'une image PNG/JPG (normalisée en PNG transparent), placement centré sur la page visible, déplacement, redimensionnement et suppression (bouton ou touche `Suppr`).
+- **Annuler** pas à pas et **Effacer la page**.
+- **Télécharger** le PDF aplati, sous le nom `<nom-original>-modifie.pdf`.
+- Tout est local : aucune requête réseau, le document ne quitte pas la machine.
+
+## Utilisation
+
+1. Ouvrir un PDF (3 pages de test disponibles dans `public/fixtures/`).
+2. Choisir l'outil **Crayon** ou **Signature** dans la barre d'outils.
+3. Dessiner sur la page, ou importer une signature puis la déplacer/redimensionner.
+4. Utiliser **Annuler** en cas d'erreur, **Effacer la page** pour repartir de zéro.
+5. Cliquer sur **Télécharger** pour récupérer le PDF annoté.
+
+## Limites connues
+
+- Les annotations sont **aplaties** dans le PDF exporté : elles ne sont plus éditables après téléchargement.
+- Toutes les pages sont rendues immédiatement (pas de rendu paresseux).
+- Une signature est insérée sur la page la plus proche du centre de l'écran.
+- L'édition se fait au pointeur (souris/tactile) ; le redimensionnement n'a pas d'équivalent clavier.
+- DPR plafonné à 2 pour limiter la mémoire.
+
 ## Scripts
 
 | Commande | Description |
