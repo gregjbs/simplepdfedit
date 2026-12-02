@@ -63,11 +63,12 @@ export default function App() {
   const [dragActive, setDragActive] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
+  const [annotationsAvailable, setAnnotationsAvailable] = useState(true)
   const inputRef = useRef<HTMLInputElement>(null)
   const exportRequestRef = useRef(0)
 
   const open = useCallback(
-    (file: File) => {
+    async (file: File) => {
       // Toute nouvelle ouverture invalide un export en cours.
       exportRequestRef.current += 1
       setExportError(null)
@@ -76,14 +77,20 @@ export default function App() {
       // Un fichier invalide est signalé par le hook sans détruire le document
       // courant : on ne réinitialise donc ni le nom ni les annotations.
       if (!isPdfFile(file)) {
-        void openFile(file)
+        await openFile(file)
         return
       }
 
-      setFileName(file.name)
-      setTool('pencil')
-      resetAnnotations()
-      void openFile(file)
+      // Les annotations ne sont réinitialisées qu'après un chargement réussi :
+      // un PDF corrompu ou protégé ne doit pas les faire perdre.
+      setAnnotationsAvailable(false)
+      const loaded = await openFile(file)
+      if (loaded) {
+        setFileName(file.name)
+        setTool('pencil')
+        resetAnnotations()
+      }
+      setAnnotationsAvailable(true)
     },
     [openFile, resetAnnotations],
   )
@@ -92,7 +99,7 @@ export default function App() {
     const file = event.target.files?.[0]
     // Permet de re-sélectionner le même fichier après une fermeture.
     event.target.value = ''
-    if (file) open(file)
+    if (file) void open(file)
   }
 
   const handleDragOver = (event: DragEvent<HTMLElement>) => {
@@ -111,7 +118,7 @@ export default function App() {
     event.preventDefault()
     setDragActive(false)
     const file = event.dataTransfer.files?.[0]
-    if (file) open(file)
+    if (file) void open(file)
   }
 
   const handleClose = () => {
@@ -120,6 +127,7 @@ export default function App() {
     setDragActive(false)
     setExporting(false)
     setExportError(null)
+    setAnnotationsAvailable(true)
     resetAnnotations()
     reset()
   }
@@ -343,6 +351,8 @@ export default function App() {
               doc={doc}
               pages={pages}
               renderOverlay={(pageIndex, size) => {
+                if (!annotationsAvailable) return null
+
                 const page = pages[pageIndex]
                 const pageAnnotations = getPageAnnotations(
                   annotations,

@@ -8,7 +8,7 @@ vi.mock('./hooks/usePdfDocument', () => ({
 }))
 
 const mockedUsePdfDocument = vi.mocked(usePdfDocument)
-const openFile = vi.fn<(file: File) => Promise<void>>()
+const openFile = vi.fn<(file: File) => Promise<boolean>>()
 const reset = vi.fn()
 
 function mockState(
@@ -32,7 +32,7 @@ function pdfFile(name = 'document.pdf') {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  openFile.mockResolvedValue(undefined)
+  openFile.mockResolvedValue(true)
   mockState()
 })
 

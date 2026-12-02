@@ -100,6 +100,30 @@ test('un fichier invalide ne détruit ni le document ni les annotations', async 
   )
 })
 
+test('un PDF corrompu ne détruit ni le document ni les annotations', async ({
+  page,
+}) => {
+  await openPdf(page, '3-pages.pdf')
+  await drawStroke(page)
+
+  await page.getByTestId('pdf-input').setInputFiles({
+    name: 'broken.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\nce fichier est corrompu'),
+  })
+
+  await expect(page.getByRole('alert')).toContainText(/pas un PDF valide/i)
+  await expect(page.getByTestId('pdf-page')).toHaveCount(3)
+
+  const { bytes } = await exportPdfBytes(page)
+  const exported = await PDFDocument.load(bytes)
+  const original = await originalDoc('3-pages.pdf')
+
+  expect(strokeOperatorCount(pageContent(exported, 0))).toBe(
+    strokeOperatorCount(pageContent(original, 0)) + 1,
+  )
+})
+
 test('dessine un trait bleu et le grave dans le PDF exporté', async ({ page }) => {
   await openPdf(page, '3-pages.pdf')
 

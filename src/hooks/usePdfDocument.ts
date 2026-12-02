@@ -26,15 +26,6 @@ export type UsePdfDocumentResult = {
 
 type PdfState = Omit<UsePdfDocumentResult, 'openFile' | 'reset'>
 
-/**
- * Surcharge de compatibilité pour les mocks historiques qui dérivent le
- * résultat via `ReturnType<typeof usePdfDocument>`. Les appels directs
- * résolvent la première surcharge et voient bien `Promise<boolean>`.
- */
-type LegacyUsePdfDocumentResult = Omit<UsePdfDocumentResult, 'openFile'> & {
-  openFile: (file: File) => Promise<void>
-}
-
 const INITIAL_STATE: PdfState = {
   status: 'idle',
   bytes: null,
@@ -58,12 +49,7 @@ function destroyTask(task: PDFDocumentLoadingTask | null) {
  * une AUTRE copie est transmise à pdf.js, qui peut transférer puis détacher
  * son buffer au worker.
  */
-export function usePdfDocument(): UsePdfDocumentResult
-/** @deprecated Surcharge de compatibilité de typage pour les anciens mocks. */
-export function usePdfDocument(): LegacyUsePdfDocumentResult
-export function usePdfDocument():
-  | UsePdfDocumentResult
-  | LegacyUsePdfDocumentResult {
+export function usePdfDocument(): UsePdfDocumentResult {
   const [state, setState] = useState<PdfState>(INITIAL_STATE)
   const stateRef = useRef<PdfState>(INITIAL_STATE)
   const activeTaskRef = useRef<PDFDocumentLoadingTask | null>(null)

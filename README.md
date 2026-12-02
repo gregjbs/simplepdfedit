@@ -32,6 +32,8 @@ npm run dev        # http://localhost:5173
 - Toutes les pages sont rendues immédiatement (pas de rendu paresseux) : préférer des documents de taille raisonnable.
 - La **page cible** (insertion de signature, effacement) est la page la plus proche du centre de l'écran ; la signature est centrée dans la partie visible de cette page.
 - Pendant l'export, l'interface est verrouillée : les modifications faites après le clic ne sont pas incluses.
+- Un fichier invalide (non-PDF, PDF corrompu ou protégé par mot de passe) est refusé **sans détruire** le document ni les annotations en cours.
+- Un fichier invalide déposé **pendant un chargement** est ignoré : le chargement en cours continue.
 - L'édition se fait au pointeur (souris/tactile) ; le redimensionnement n'a pas d'équivalent clavier.
 - DPR plafonné à 2 pour limiter la mémoire.
 - Les PDF très exotiques (polices CJK non embarquées, CMaps) peuvent ne pas s'afficher correctement : ces ressources ne sont pas embarquées.
