@@ -9,6 +9,7 @@ export type SignatureImage = {
 
 const SUPPORTED_MIME_TYPES = new Set(['image/png', 'image/jpeg'])
 const SUPPORTED_EXTENSION = /\.(png|jpe?g)$/i
+const MAX_IMAGE_DIMENSION = 1600
 
 type DecodedImage = {
   source: CanvasImageSource
@@ -86,21 +87,25 @@ function encodePng(decoded: DecodedImage): SignatureImage {
     throw new Error('Dimensions d’image invalides')
   }
 
+  const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(width, height))
+  const targetWidth = Math.max(1, Math.round(width * scale))
+  const targetHeight = Math.max(1, Math.round(height * scale))
+
   const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
+  canvas.width = targetWidth
+  canvas.height = targetHeight
 
   const context = canvas.getContext('2d')
   if (!context) {
     throw new Error('Canvas 2D indisponible')
   }
 
-  context.drawImage(source, 0, 0, width, height)
+  context.drawImage(source, 0, 0, targetWidth, targetHeight)
 
   return {
     dataUrl: canvas.toDataURL('image/png'),
-    width,
-    height,
+    width: targetWidth,
+    height: targetHeight,
   }
 }
 
@@ -113,21 +118,28 @@ function createId(): string {
 
 /**
  * Crée une Signature centrée sur la page, largeur par défaut 25 %, ratio
- * natif conservé. Si l'image est très haute, la hauteur est plafonnée à 40 %
- * et la largeur réduite proportionnellement.
+ * natif conservé. La hauteur est bornée entre 5 % et 40 % : les images très
+ * hautes sont plafonnées et les images très larges remontent à 5 % de haut.
  */
 export function makeSignature(image: SignatureImage): Signature {
   if (!(image.width > 0) || !(image.height > 0)) {
     throw new Error('Dimensions d’image invalides')
   }
 
+  const aspect = image.width / image.height
   let w = 0.25
-  let h = 0.25 * (image.height / image.width)
+  let h = w / aspect
 
   if (h > 0.4) {
     h = 0.4
-    w = 0.4 * (image.width / image.height)
+    w = h * aspect
+  } else if (h < 0.05) {
+    h = 0.05
+    w = h * aspect
   }
+
+  w = Math.min(1, w)
+  h = Math.min(1, h)
 
   return {
     id: createId(),

@@ -23,6 +23,7 @@ type GestureKind = 'move' | 'resize'
 type Gesture = {
   kind: GestureKind
   id: string
+  pointerId: number
   startClientX: number
   startClientY: number
   origin: NormalizedRect
@@ -42,7 +43,12 @@ function rectsEqual(a: NormalizedRect, b: NormalizedRect): boolean {
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   const tag = target.tagName.toLowerCase()
-  return tag === 'input' || tag === 'textarea' || target.isContentEditable
+  return (
+    tag === 'input' ||
+    tag === 'textarea' ||
+    tag === 'select' ||
+    target.isContentEditable
+  )
 }
 
 function toRect(signature: Signature): NormalizedRect {
@@ -68,7 +74,6 @@ export function SignatureLayer({
 }: SignatureLayerProps) {
   const layerRef = useRef<HTMLDivElement>(null)
   const gestureRef = useRef<Gesture | null>(null)
-  const lastRectRef = useRef<NormalizedRect | null>(null)
   const detachRef = useRef<(() => void) | null>(null)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -126,6 +131,10 @@ export function SignatureLayer({
 
     const aspect =
       gesture.aspect > 0 && Number.isFinite(gesture.aspect) ? gesture.aspect : 1
+
+    // Un geste nul ne doit jamais forcer une normalisation de taille.
+    if (dx === 0 && dy === 0) return gesture.origin
+
     const growth = Math.max(dx, dy * aspect)
     const minWidth = Math.max(0.05, 0.05 * aspect)
     const maxWidth = Math.min(1 - gesture.origin.x, (1 - gesture.origin.y) * aspect)
@@ -148,6 +157,12 @@ export function SignatureLayer({
     kind: GestureKind,
   ) {
     if (!active || event.button !== 0) return
+    // Un seul geste à la fois : ignore les pointeurs secondaires.
+    if (gestureRef.current !== null) return
+
+    // Nettoyage défensif d'éventuels listeners orphelins.
+    detachRef.current?.()
+    detachRef.current = null
 
     event.preventDefault()
     event.stopPropagation()
@@ -156,37 +171,32 @@ export function SignatureLayer({
     gestureRef.current = {
       kind,
       id: signature.id,
+      pointerId: event.pointerId,
       startClientX: event.clientX,
       startClientY: event.clientY,
       origin,
       aspect: signature.h > 0 ? signature.w / signature.h : 1,
     }
-    lastRectRef.current = origin
     setSelectedId(signature.id)
     setDraft({ id: signature.id, rect: origin })
 
     function handleMove(moveEvent: PointerEvent) {
       const gesture = gestureRef.current
-      if (!gesture) return
+      if (!gesture || moveEvent.pointerId !== gesture.pointerId) return
 
       const rect = rectFromPointer(gesture, moveEvent.clientX, moveEvent.clientY)
-      lastRectRef.current = rect
       setDraft({ id: gesture.id, rect })
     }
 
     function finish(upEvent: PointerEvent, commit: boolean) {
+      const gesture = gestureRef.current
+      if (!gesture || upEvent.pointerId !== gesture.pointerId) return
+
       detachRef.current?.()
       detachRef.current = null
-
-      const gesture = gestureRef.current
       gestureRef.current = null
-      if (!gesture) return
 
-      const rect =
-        lastRectRef.current ??
-        rectFromPointer(gesture, upEvent.clientX, upEvent.clientY)
-
-      lastRectRef.current = null
+      const rect = rectFromPointer(gesture, upEvent.clientX, upEvent.clientY)
       setDraft(null)
 
       if (commit && !rectsEqual(rect, gesture.origin)) {
@@ -230,10 +240,10 @@ export function SignatureLayer({
         pointerEvents: active ? 'auto' : 'none',
       }}
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) setSelectedId(null)
+        if (active && event.target === event.currentTarget) setSelectedId(null)
       }}
     >
-      {signatures.map((signature) => {
+      {signatures.map((signature, index) => {
         const rect = draft?.id === signature.id ? draft.rect : toRect(signature)
         const selected = selectedId === signature.id
         const dragging = draft?.id === signature.id
@@ -259,35 +269,47 @@ export function SignatureLayer({
             <img
               className="signature-layer__image"
               src={signature.dataUrl}
-              alt="Signature"
+              alt={`Signature ${index + 1}`}
               draggable={false}
               data-testid="signature"
               data-signature-id={signature.id}
               onPointerDown={(event) => startGesture(event, signature, 'move')}
-              onClick={() => setSelectedId(signature.id)}
-            />
-
-            <button
-              type="button"
-              className="signature-layer__remove"
-              data-testid="signature-remove"
-              aria-label="Supprimer la signature"
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation()
-                removeSignature(signature.id)
+              onClick={() => {
+                if (active) setSelectedId(signature.id)
               }}
-            >
-              ×
-            </button>
-
-            <button
-              type="button"
-              className="signature-layer__resize"
-              data-testid="signature-resize"
-              aria-label="Redimensionner la signature"
-              onPointerDown={(event) => startGesture(event, signature, 'resize')}
             />
+
+            {active && (
+              <>
+                <button
+                  type="button"
+                  className="signature-layer__remove"
+                  data-testid="signature-remove"
+                  aria-label={`Supprimer la signature ${index + 1}`}
+                  style={{ top: 2, right: 2, width: 24, height: 24 }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    removeSignature(signature.id)
+                  }}
+                >
+                  ×
+                </button>
+
+                <button
+                  type="button"
+                  className="signature-layer__resize"
+                  data-testid="signature-resize"
+                  aria-label="Redimensionner la signature"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  style={{ right: 2, bottom: 2, width: 24, height: 24 }}
+                  onPointerDown={(event) =>
+                    startGesture(event, signature, 'resize')
+                  }
+                />
+              </>
+            )}
           </div>
         )
       })}
