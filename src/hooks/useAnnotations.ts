@@ -7,7 +7,12 @@ import {
   type PageAnnotations,
   type Signature,
   type Stroke,
+  type TextAnnotation,
 } from '../types'
+
+export type TextPatch = Partial<
+  Pick<TextAnnotation, 'text' | 'x' | 'y' | 'size' | 'color'>
+>
 
 export type UseAnnotationsResult = {
   annotations: Annotations
@@ -17,6 +22,9 @@ export type UseAnnotationsResult = {
   addSignature: (pageIndex: number, signature: Signature) => void
   updateSignature: (pageIndex: number, id: string, rect: NormalizedRect) => void
   removeSignature: (pageIndex: number, id: string) => void
+  addText: (pageIndex: number, text: TextAnnotation) => void
+  updateText: (pageIndex: number, id: string, patch: TextPatch) => void
+  removeText: (pageIndex: number, id: string) => void
   clearPage: (pageIndex: number) => void
   reset: () => void
 }
@@ -32,6 +40,9 @@ type Action =
   | { type: 'addSignature'; pageIndex: number; signature: Signature }
   | { type: 'updateSignature'; pageIndex: number; id: string; rect: NormalizedRect }
   | { type: 'removeSignature'; pageIndex: number; id: string }
+  | { type: 'addText'; pageIndex: number; text: TextAnnotation }
+  | { type: 'updateText'; pageIndex: number; id: string; patch: TextPatch }
+  | { type: 'removeText'; pageIndex: number; id: string }
   | { type: 'clearPage'; pageIndex: number }
   | { type: 'undo' }
   | { type: 'reset' }
@@ -44,7 +55,11 @@ function createInitialState(): State {
 }
 
 function isPageEmpty(page: PageAnnotations): boolean {
-  return page.strokes.length === 0 && page.signatures.length === 0
+  return (
+    page.strokes.length === 0 &&
+    page.signatures.length === 0 &&
+    page.texts.length === 0
+  )
 }
 
 /**
@@ -137,6 +152,52 @@ function reducer(state: State, action: Action): State {
       )
     }
 
+    case 'addText': {
+      const page = getPageAnnotations(state.annotations, action.pageIndex)
+      return pushHistory(
+        state,
+        setPage(state.annotations, action.pageIndex, {
+          ...page,
+          texts: [...page.texts, action.text],
+        }),
+      )
+    }
+
+    case 'updateText': {
+      const page = state.annotations[action.pageIndex]
+      if (!page) return state
+
+      let changed = false
+      const texts = page.texts.map((text) => {
+        if (text.id !== action.id) return text
+
+        const keys = Object.keys(action.patch) as Array<keyof TextPatch>
+        if (keys.every((key) => text[key] === action.patch[key])) return text
+
+        changed = true
+        return { ...text, ...action.patch }
+      })
+      if (!changed) return state
+
+      return pushHistory(
+        state,
+        setPage(state.annotations, action.pageIndex, { ...page, texts }),
+      )
+    }
+
+    case 'removeText': {
+      const page = state.annotations[action.pageIndex]
+      if (!page) return state
+
+      const texts = page.texts.filter((text) => text.id !== action.id)
+      if (texts.length === page.texts.length) return state
+
+      return pushHistory(
+        state,
+        setPage(state.annotations, action.pageIndex, { ...page, texts }),
+      )
+    }
+
     case 'clearPage': {
       if (!(action.pageIndex in state.annotations)) return state
 
@@ -193,6 +254,24 @@ export function useAnnotations(): UseAnnotationsResult {
     [],
   )
 
+  const addText = useCallback(
+    (pageIndex: number, text: TextAnnotation) =>
+      dispatch({ type: 'addText', pageIndex, text }),
+    [],
+  )
+
+  const updateText = useCallback(
+    (pageIndex: number, id: string, patch: TextPatch) =>
+      dispatch({ type: 'updateText', pageIndex, id, patch }),
+    [],
+  )
+
+  const removeText = useCallback(
+    (pageIndex: number, id: string) =>
+      dispatch({ type: 'removeText', pageIndex, id }),
+    [],
+  )
+
   const clearPage = useCallback(
     (pageIndex: number) => dispatch({ type: 'clearPage', pageIndex }),
     [],
@@ -208,6 +287,9 @@ export function useAnnotations(): UseAnnotationsResult {
     addSignature,
     updateSignature,
     removeSignature,
+    addText,
+    updateText,
+    removeText,
     clearPage,
     reset,
   }

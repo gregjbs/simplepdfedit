@@ -1,16 +1,24 @@
-import { LineCapStyle, PDFDocument, degrees, rgb } from 'pdf-lib'
-import type { Color, PDFImage, PDFPage } from 'pdf-lib'
+import {
+  LineCapStyle,
+  PDFDocument,
+  StandardFonts,
+  degrees,
+  rgb,
+} from 'pdf-lib'
+import type { Color, PDFFont, PDFImage, PDFPage } from 'pdf-lib'
 import type {
   Annotations,
   PdfPageInfo,
   Rotation,
   Signature,
   Stroke,
+  TextAnnotation,
 } from '../types'
 import {
   displayPointToPdf,
   displayRectToImagePlacement,
 } from './rotation'
+import { sanitizeTextForPdf, splitTextLines } from './text'
 
 /** Caractères interdits dans un nom de fichier (Windows). */
 const DANGEROUS_FILENAME_CHARS = /[<>:"/\\|?*]/g
@@ -137,6 +145,64 @@ async function drawSignature(
   })
 }
 
+/**
+ * Dimensions AFFICHÉES de la page en points PDF : largeur et hauteur sont
+ * échangées pour les rotations d'un quart de tour.
+ */
+function displayedSize(page: PdfPageInfo): { widthPt: number; heightPt: number } {
+  return page.rotation === 90 || page.rotation === 270
+    ? { widthPt: page.heightPt, heightPt: page.widthPt }
+    : { widthPt: page.widthPt, heightPt: page.heightPt }
+}
+
+/**
+ * Grave un texte multiligne. Chaque ligne est ancrée à sa base, décalée de
+ * `0,9 × taille` sous le coin haut-gauche puis de `1,2 × taille` par ligne.
+ * L'angle compense la rotation de la page pour que le texte reste droit à
+ * l'écran.
+ */
+function drawText(
+  pdfPage: PDFPage,
+  text: TextAnnotation,
+  page: PdfPageInfo,
+): void {
+  const lines = splitTextLines(text.text)
+  if (lines.length === 0) return
+
+  const displayed = displayedSize(page)
+  if (displayed.widthPt <= 0 || displayed.heightPt <= 0) return
+
+  const color = parseColor(text.color)
+
+  lines.forEach((rawLine, index) => {
+    const line = sanitizeTextForPdf(rawLine)
+    if (line.length === 0) return
+
+    const displayX = text.x * displayed.widthPt
+    const displayY =
+      text.y * displayed.heightPt + (0.9 + index * 1.2) * text.size
+
+    const u = displayX / displayed.widthPt
+    const v = displayY / displayed.heightPt
+
+    const anchor = displayPointToPdf({ x: u, y: v }, page)
+    const p2 = displayPointToPdf({ x: u + 0.001, y: v }, page)
+    const angle = Math.atan2(p2.y - anchor.y, p2.x - anchor.x)
+
+    pdfPage.drawText(line, {
+      x: anchor.x,
+      y: anchor.y,
+      size: text.size,
+      color,
+      rotate: degrees((angle * 180) / Math.PI),
+    })
+  })
+}
+
+function hasVisibleText(texts: TextAnnotation[]): boolean {
+  return texts.some((text) => splitTextLines(text.text).length > 0)
+}
+
 /** Normalise un angle PDF quelconque vers le type `Rotation`. */
 function normalizeRotation(angle: number): Rotation {
   const normalized = ((angle % 360) + 360) % 360
@@ -187,6 +253,7 @@ export async function exportPdf(
   const pdfDoc = await PDFDocument.load(new Uint8Array(original))
   const pdfPages = pdfDoc.getPages()
   const imageCache = new Map<string, PDFImage>()
+  let font: PDFFont | null = null
 
   for (const [key, pageAnnotations] of Object.entries(annotations)) {
     const index = Number(key)
@@ -194,8 +261,10 @@ export async function exportPdf(
       continue
     }
 
-    const { signatures, strokes } = pageAnnotations
-    if (signatures.length === 0 && strokes.length === 0) continue
+    const { signatures, strokes, texts } = pageAnnotations
+    if (signatures.length === 0 && strokes.length === 0 && texts.length === 0) {
+      continue
+    }
 
     const pdfPage = pdfPages[index]
     const page = resolvePageInfo(pages, index, pdfPage)
@@ -205,6 +274,15 @@ export async function exportPdf(
     }
     for (const stroke of strokes) {
       drawStroke(pdfPage, stroke, page)
+    }
+
+    if (hasVisibleText(texts)) {
+      font ??= await pdfDoc.embedFont(StandardFonts.Helvetica)
+      // Une seule police par page : `drawText` réutilise la police par défaut.
+      pdfPage.setFont(font)
+      for (const text of texts) {
+        drawText(pdfPage, text, page)
+      }
     }
   }
 

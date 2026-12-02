@@ -33,15 +33,29 @@ export type Signature = {
   h: number
 }
 
+export type TextAnnotation = {
+  id: string
+  /** Contenu multiligne, `\n` entre les lignes. */
+  text: string
+  /** Coin haut-gauche normalisé (affiché). */
+  x: number
+  y: number
+  /** Taille en points PDF. */
+  size: number
+  /** Couleur hexadécimale. */
+  color: string
+}
+
 export type PageAnnotations = {
   strokes: Stroke[]
   signatures: Signature[]
+  texts: TextAnnotation[]
 }
 
 /** Clé = index de page (0-based). */
 export type Annotations = Record<number, PageAnnotations>
 
-export type Tool = 'pencil' | 'signature'
+export type Tool = 'pencil' | 'signature' | 'text'
 
 export type Rotation = 0 | 90 | 180 | 270
 
@@ -72,8 +86,21 @@ export const DEFAULT_PENCIL: PencilOptions = {
   width: PENCIL_WIDTHS[1],
 }
 
+export type TextOptions = {
+  /** Taille en points PDF. */
+  size: number
+  color: string
+}
+
+export const TEXT_SIZES = [10, 14, 20] as const
+
+export const DEFAULT_TEXT: TextOptions = {
+  size: 14,
+  color: PENCIL_COLORS[0],
+}
+
 export function emptyPage(): PageAnnotations {
-  return { strokes: [], signatures: [] }
+  return { strokes: [], signatures: [], texts: [] }
 }
 
 export function getPageAnnotations(
