@@ -2,6 +2,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NOT_PDF_ERROR } from '../lib/pdfRender'
 import { usePdfDocument } from './usePdfDocument'
+import type { UsePdfDocumentResult } from './usePdfDocument'
 
 const getDocumentMock = vi.hoisted(() => vi.fn())
 
@@ -82,7 +83,7 @@ function makeTextFile(name = 'notes.txt') {
 }
 
 async function openReady(
-  result: { current: ReturnType<typeof usePdfDocument> },
+  result: { current: UsePdfDocumentResult },
   doc = makeFakeDoc(),
   task = makeFakeTask(Promise.resolve(doc)),
 ) {

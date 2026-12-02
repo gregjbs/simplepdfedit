@@ -19,11 +19,21 @@ export type UsePdfDocumentResult = {
   doc: PDFDocumentProxy | null
   pages: PdfPageInfo[]
   error: string | null
-  openFile: (file: File) => Promise<void>
+  /** `true` si le nouveau PDF a remplacé le document courant. */
+  openFile: (file: File) => Promise<boolean>
   reset: () => void
 }
 
 type PdfState = Omit<UsePdfDocumentResult, 'openFile' | 'reset'>
+
+/**
+ * Surcharge de compatibilité pour les mocks historiques qui dérivent le
+ * résultat via `ReturnType<typeof usePdfDocument>`. Les appels directs
+ * résolvent la première surcharge et voient bien `Promise<boolean>`.
+ */
+type LegacyUsePdfDocumentResult = Omit<UsePdfDocumentResult, 'openFile'> & {
+  openFile: (file: File) => Promise<void>
+}
 
 const INITIAL_STATE: PdfState = {
   status: 'idle',
@@ -33,65 +43,98 @@ const INITIAL_STATE: PdfState = {
   error: null,
 }
 
+function destroyTask(task: PDFDocumentLoadingTask | null) {
+  if (task) void task.destroy().catch(() => {})
+}
+
 /**
  * Charge un PDF local et expose ses métadonnées de pages.
+ *
+ * Le chargement est « staged » : la tâche en cours (`pendingTaskRef`) ne
+ * remplace la tâche affichée (`activeTaskRef`) qu'une fois le document et ses
+ * métadonnées obtenus. Un échec laisse donc le document courant intact.
  *
  * Le fichier original est conservé dans `bytes` (une copie non détachée) ;
  * une AUTRE copie est transmise à pdf.js, qui peut transférer puis détacher
  * son buffer au worker.
  */
-export function usePdfDocument(): UsePdfDocumentResult {
+export function usePdfDocument(): UsePdfDocumentResult
+/** @deprecated Surcharge de compatibilité de typage pour les anciens mocks. */
+export function usePdfDocument(): LegacyUsePdfDocumentResult
+export function usePdfDocument():
+  | UsePdfDocumentResult
+  | LegacyUsePdfDocumentResult {
   const [state, setState] = useState<PdfState>(INITIAL_STATE)
-  // La tâche de chargement reste référencée après succès : c'est elle qui
-  // détruit le document et le worker (PDFDocumentProxy n'expose plus destroy).
-  const loadingTaskRef = useRef<PDFDocumentLoadingTask | null>(null)
+  const stateRef = useRef<PdfState>(INITIAL_STATE)
+  const activeTaskRef = useRef<PDFDocumentLoadingTask | null>(null)
+  const pendingTaskRef = useRef<PDFDocumentLoadingTask | null>(null)
   const requestRef = useRef(0)
 
-  const disposeCurrent = useCallback(() => {
-    const task = loadingTaskRef.current
-    loadingTaskRef.current = null
-    if (task) void task.destroy().catch(() => {})
+  const commitState = useCallback((next: PdfState) => {
+    stateRef.current = next
+    setState(next)
+  }, [])
+
+  const disposeAll = useCallback(() => {
+    const active = activeTaskRef.current
+    const pending = pendingTaskRef.current
+    activeTaskRef.current = null
+    pendingTaskRef.current = null
+
+    destroyTask(active)
+    if (pending && pending !== active) destroyTask(pending)
   }, [])
 
   useEffect(() => {
     return () => {
       requestRef.current += 1
-      disposeCurrent()
+      disposeAll()
     }
-  }, [disposeCurrent])
+  }, [disposeAll])
 
   const openFile = useCallback(
-    async (file: File) => {
+    async (file: File): Promise<boolean> => {
       // Un dépôt invalide ne doit jamais détruire un document déjà affiché
       // ni annuler un chargement en cours.
       if (!isPdfFile(file)) {
-        setState((previous) => {
-          if (previous.status === 'ready') {
-            return { ...previous, error: NOT_PDF_ERROR }
-          }
-          if (previous.status === 'loading') {
-            return previous
-          }
-          return {
+        const previous = stateRef.current
+        if (previous.status === 'ready') {
+          commitState({ ...previous, error: NOT_PDF_ERROR })
+        } else if (previous.status !== 'loading') {
+          commitState({
             ...INITIAL_STATE,
             status: 'error',
             error: NOT_PDF_ERROR,
-          }
-        })
-        return
+          })
+        }
+        return false
       }
 
       const requestId = ++requestRef.current
-      disposeCurrent()
+      const previousState = stateRef.current
 
-      setState({ ...INITIAL_STATE, status: 'loading' })
+      // Une nouvelle ouverture remplace uniquement le pending précédent ;
+      // la tâche active reste affichée jusqu'au succès.
+      const previousPending = pendingTaskRef.current
+      pendingTaskRef.current = null
+      destroyTask(previousPending)
+
+      commitState({ ...INITIAL_STATE, status: 'loading' })
 
       let task: PDFDocumentLoadingTask | null = null
       let doc: PDFDocumentProxy | null = null
 
+      const isStale = () => requestId !== requestRef.current
+
+      const releasePending = (candidate: PDFDocumentLoadingTask) => {
+        if (pendingTaskRef.current === candidate) {
+          pendingTaskRef.current = null
+        }
+      }
+
       try {
         const buffer = await file.arrayBuffer()
-        if (requestId !== requestRef.current) return
+        if (isStale()) return false
 
         // Copie de référence pour l'export futur : elle ne sera jamais
         // transmise à pdf.js.
@@ -99,12 +142,13 @@ export function usePdfDocument(): UsePdfDocumentResult {
 
         // pdf.js prend ownership du buffer transmis : on lui donne une copie.
         task = getDocument({ data: bytes.slice() })
-        loadingTaskRef.current = task
+        pendingTaskRef.current = task
 
         doc = await task.promise
-        if (requestId !== requestRef.current) {
-          void task.destroy().catch(() => {})
-          return
+        if (isStale()) {
+          releasePending(task)
+          destroyTask(task)
+          return false
         }
 
         const pages = await Promise.all(
@@ -121,30 +165,59 @@ export function usePdfDocument(): UsePdfDocumentResult {
           }),
         )
 
-        if (requestId !== requestRef.current) return
+        if (isStale()) {
+          releasePending(task)
+          destroyTask(task)
+          return false
+        }
 
-        setState({ status: 'ready', bytes, doc, pages, error: null })
+        // Promotion du pending en actif : l'ancien document n'est détruit
+        // qu'après un chargement complet et réussi.
+        const previousActive = activeTaskRef.current
+        releasePending(task)
+        activeTaskRef.current = task
+        destroyTask(previousActive)
+
+        commitState({ status: 'ready', bytes, doc, pages, error: null })
+        return true
       } catch (error) {
-        if (requestId !== requestRef.current) return
+        if (isStale()) {
+          if (task) {
+            releasePending(task)
+            destroyTask(task)
+          }
+          return false
+        }
 
-        if (task) void task.destroy().catch(() => {})
-        loadingTaskRef.current = null
+        if (task) {
+          releasePending(task)
+          destroyTask(task)
+        }
+        pendingTaskRef.current = null
 
-        setState({
-          ...INITIAL_STATE,
-          status: 'error',
-          error: friendlyPdfError(error),
-        })
+        const message = friendlyPdfError(error)
+        if (previousState.status === 'ready') {
+          // Le document affiché et ses octets sont restaurés à l'identique ;
+          // l'App peut conserver ses annotations.
+          commitState({ ...previousState, error: message })
+        } else {
+          commitState({
+            ...INITIAL_STATE,
+            status: 'error',
+            error: message,
+          })
+        }
+        return false
       }
     },
-    [disposeCurrent],
+    [commitState],
   )
 
   const reset = useCallback(() => {
     requestRef.current += 1
-    disposeCurrent()
-    setState(INITIAL_STATE)
-  }, [disposeCurrent])
+    disposeAll()
+    commitState(INITIAL_STATE)
+  }, [commitState, disposeAll])
 
   return { ...state, openFile, reset }
 }
