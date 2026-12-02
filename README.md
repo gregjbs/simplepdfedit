@@ -61,6 +61,7 @@ Le projet a été développé par des agents autonomes travaillant **en parallè
 | Dev 2 | `feat/pencil` | `../simpletimpdf-wt/pencil` | Store d'annotations, crayon, historique |
 | Dev 3 | `feat/signature` | `../simpletimpdf-wt/signature` | Import, placement et manipulation de signature |
 | Dev 4 | `feat/export` | `../simpletimpdf-wt/export` | Export `pdf-lib`, rotations |
+| Dev 5 | `feat/text` | `../simpletimpdf-wt/text` | Extension : zone de texte |
 | QA | *(HEAD détachée)* | `../simpletimpdf-wt/qa` | Audit en lecture seule, aucun commit |
 
 Création (depuis la racine du dépôt) :
@@ -71,6 +72,7 @@ git worktree add -b feat/pdf-engine ../simpletimpdf-wt/pdf-engine main
 git worktree add -b feat/pencil     ../simpletimpdf-wt/pencil     main
 git worktree add -b feat/signature  ../simpletimpdf-wt/signature  main
 git worktree add -b feat/export     ../simpletimpdf-wt/export     main
+git worktree add -b feat/text       ../simpletimpdf-wt/text       main
 git worktree add --detach           ../simpletimpdf-wt/qa         main
 ```
 
