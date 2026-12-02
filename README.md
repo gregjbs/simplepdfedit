@@ -101,6 +101,13 @@ Ports réservés : `5173` usage manuel, `5181` agent PDF, `5182` QA. Le port est
 
 Ordre de merge : `feat/pdf-engine` → `feat/export` → `feat/pencil` → `feat/signature`, puis intégration finale (`App`, `Toolbar`) et E2E de bout en bout par le tech lead sur `main`.
 
+## Résultats
+
+- **205 tests unitaires** (Vitest) et **18 tests E2E** (Playwright) verts, dont des tests de bout en bout qui rouvrent le PDF téléchargé avec `pdf-lib` pour vérifier les tracés, les couleurs, les images et les rotations.
+- Build de production et lint verts.
+- Audit qualité indépendant final : **GO**. Les trois réserves majeures (ratio des signatures, conservation du document sur PDF invalide, déterminisme E2E) ont été corrigées et revérifiées par mesure.
+- Aucune requête réseau externe sur le parcours de référence.
+
 ## Stack
 
 - React 19 + TypeScript + Vite
