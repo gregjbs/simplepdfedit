@@ -207,6 +207,37 @@ describe('DrawingCanvas', () => {
     expect(ctx.stroke).toHaveBeenCalled()
   })
 
+  it('redessine les tracés aux nouvelles coordonnées après un changement de taille', () => {
+    const strokes: Stroke[] = [
+      {
+        id: 's1',
+        color: '#111111',
+        width: 2,
+        points: [
+          { x: 0.5, y: 0.5 },
+          { x: 1, y: 1 },
+        ],
+      },
+    ]
+    const { rerender, props } = renderCanvas({ strokes })
+    const canvas = screen.getByTestId('drawing-canvas') as HTMLCanvasElement
+
+    expect(canvas.width).toBe(800)
+    expect(canvas.height).toBe(400)
+    expect(ctx.moveTo).toHaveBeenCalledWith(200, 100)
+    expect(ctx.lineTo).toHaveBeenCalledWith(400, 200)
+
+    ctx.moveTo.mockClear()
+    ctx.lineTo.mockClear()
+
+    rerender(<DrawingCanvas {...props} width={200} height={100} />)
+
+    expect(canvas.width).toBe(400)
+    expect(canvas.height).toBe(200)
+    expect(ctx.moveTo).toHaveBeenCalledWith(100, 50)
+    expect(ctx.lineTo).toHaveBeenCalledWith(200, 100)
+  })
+
   it('redessine quand la liste des tracés change', () => {
     const { rerender, props } = renderCanvas()
     const strokes: Stroke[] = [
@@ -296,5 +327,62 @@ describe('DrawingCanvas', () => {
     expect(onCommit).toHaveBeenCalledTimes(1)
     const stroke = onCommit.mock.calls[0][0] as Stroke
     expect(stroke.points).toEqual([{ x: 0.25, y: 0.25 }])
+  })
+
+  it('capture le pointeur au pointerdown et le relâche à la finalisation', () => {
+    const { onCommit } = renderCanvas()
+    const canvas = screen.getByTestId('drawing-canvas') as HTMLCanvasElement
+    const setPointerCapture = vi.fn()
+    const releasePointerCapture = vi.fn()
+    Object.defineProperty(canvas, 'setPointerCapture', {
+      configurable: true,
+      value: setPointerCapture,
+    })
+    Object.defineProperty(canvas, 'releasePointerCapture', {
+      configurable: true,
+      value: releasePointerCapture,
+    })
+
+    fireEvent.pointerDown(canvas, {
+      button: 0,
+      pointerId: 7,
+      clientX: 200,
+      clientY: 100,
+    })
+    expect(setPointerCapture).toHaveBeenCalledWith(7)
+    expect(releasePointerCapture).not.toHaveBeenCalled()
+
+    fireEvent.pointerMove(canvas, {
+      pointerId: 7,
+      clientX: 300,
+      clientY: 150,
+    })
+    fireEvent.pointerUp(canvas, { pointerId: 7 })
+
+    expect(onCommit).toHaveBeenCalledTimes(1)
+    expect(releasePointerCapture).toHaveBeenCalledWith(7)
+  })
+
+  it('ignore les mouvements si les dimensions deviennent invalides', () => {
+    const { rerender, onCommit, props } = renderCanvas()
+    const canvas = screen.getByTestId('drawing-canvas')
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    pointerDownAt(canvas, 100, 50)
+    rerender(<DrawingCanvas {...props} width={0} height={0} />)
+    ctx.setTransform.mockClear()
+
+    expect(() => {
+      fireEvent.pointerMove(canvas, {
+        pointerId: 1,
+        clientX: 300,
+        clientY: 150,
+      })
+    }).not.toThrow()
+
+    // Aucun travail de dessin (ni normalizePoint) ne doit être tenté.
+    expect(ctx.setTransform).not.toHaveBeenCalled()
+    expect(consoleError).not.toHaveBeenCalled()
+    expect(onCommit).not.toHaveBeenCalled()
   })
 })

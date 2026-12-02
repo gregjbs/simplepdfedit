@@ -111,6 +111,51 @@ describe('useAnnotations', () => {
     expect(result.current.canUndo).toBe(false)
   })
 
+  it('ignore une mise à jour d’id inconnu sur une page existante sans historiser', () => {
+    const { result } = renderHook(() => useAnnotations())
+    act(() => result.current.addSignature(0, makeSignature('sig-1')))
+    const before = result.current.annotations
+
+    act(() =>
+      result.current.updateSignature(0, 'inconnue', {
+        x: 0.9,
+        y: 0.9,
+        w: 0.05,
+        h: 0.05,
+      }),
+    )
+
+    expect(result.current.annotations).toBe(before)
+    expect(result.current.canUndo).toBe(true)
+
+    // Une seule entrée d'historique (l'ajout) : l'undo vide donc la page.
+    act(() => result.current.undo())
+    expect(result.current.annotations).toEqual({})
+  })
+
+  it('ignore une mise à jour de signature sur une page absente sans historiser', () => {
+    const { result } = renderHook(() => useAnnotations())
+    act(() => result.current.addStroke(0, makeStroke('s1')))
+    const before = result.current.annotations
+
+    act(() =>
+      result.current.updateSignature(3, 'sig-1', {
+        x: 0.1,
+        y: 0.1,
+        w: 0.2,
+        h: 0.2,
+      }),
+    )
+
+    expect(result.current.annotations).toBe(before)
+    expect(result.current.annotations[3]).toBeUndefined()
+    expect(result.current.canUndo).toBe(true)
+
+    // Une seule entrée d'historique (l'ajout), pas de no-op empilé.
+    act(() => result.current.undo())
+    expect(result.current.annotations).toEqual({})
+  })
+
   it('annule pas à pas et désactive canUndo au début de l’historique', () => {
     const { result } = renderHook(() => useAnnotations())
     const first = makeStroke('s1')
