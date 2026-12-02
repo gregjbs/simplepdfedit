@@ -1,0 +1,88 @@
+.signature-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+}
+
+.signature-layer__signature {
+  position: absolute;
+  touch-action: none;
+}
+
+.signature-layer__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.signature-layer__signature--dragging .signature-layer__image {
+  cursor: grabbing;
+}
+
+.signature-layer__signature[data-selected='true'] {
+  outline: 2px solid var(--accent, #1d4ed8);
+  outline-offset: 2px;
+}
+
+.signature-layer__remove,
+.signature-layer__resize {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.signature-layer__remove {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border, #e3e6ea);
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  color: var(--danger, #dc2626);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.signature-layer__resize {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.signature-layer__resize::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface, #fff);
+  border-radius: 3px;
+  background: var(--accent, #1d4ed8);
+}
+
+.signature-layer__signature:hover .signature-layer__remove,
+.signature-layer__signature:hover .signature-layer__resize,
+.signature-layer__signature:focus-within .signature-layer__remove,
+.signature-layer__signature:focus-within .signature-layer__resize,
+.signature-layer__signature--selected .signature-layer__remove,
+.signature-layer__signature--selected .signature-layer__resize {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.signature-layer__remove:focus-visible,
+.signature-layer__resize:focus-visible {
+  outline: 2px solid var(--accent, #1d4ed8);
+  outline-offset: 2px;
+}
