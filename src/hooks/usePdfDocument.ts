@@ -62,17 +62,27 @@ export function usePdfDocument(): UsePdfDocumentResult {
 
   const openFile = useCallback(
     async (file: File) => {
-      const requestId = ++requestRef.current
-      disposeCurrent()
-
+      // Un dépôt invalide ne doit jamais détruire un document déjà affiché
+      // ni annuler un chargement en cours.
       if (!isPdfFile(file)) {
-        setState({
-          ...INITIAL_STATE,
-          status: 'error',
-          error: NOT_PDF_ERROR,
+        setState((previous) => {
+          if (previous.status === 'ready') {
+            return { ...previous, error: NOT_PDF_ERROR }
+          }
+          if (previous.status === 'loading') {
+            return previous
+          }
+          return {
+            ...INITIAL_STATE,
+            status: 'error',
+            error: NOT_PDF_ERROR,
+          }
         })
         return
       }
+
+      const requestId = ++requestRef.current
+      disposeCurrent()
 
       setState({ ...INITIAL_STATE, status: 'loading' })
 

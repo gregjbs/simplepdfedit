@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import type { PdfPageInfo } from '../types'
@@ -15,29 +15,51 @@ export type PdfPageProps = {
   ) => ReactNode
 }
 
+const INVALID_DIMENSIONS_ERROR =
+  'Dimensions de page invalides : cette page ne peut pas être affichée.'
+
 /**
  * Une page PDF : conteneur positionné, canvas de rendu et couche d'annotation
  * optionnelle. Le canvas est redessiné à chaque changement de taille.
  */
 export function PdfPage({ doc, page, width, renderOverlay }: PdfPageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [error, setError] = useState<string | null>(null)
-  const layout = computePageLayout(
-    page,
-    width,
-    typeof window === 'undefined' ? undefined : window.devicePixelRatio,
-  )
+  const [renderError, setRenderError] = useState<string | null>(null)
+
+  const { widthPt, heightPt } = page
+  const rotation = page.rotation
+  const devicePixelRatio =
+    typeof window === 'undefined' ? undefined : window.devicePixelRatio
+
+  const { layout, layoutError } = useMemo(() => {
+    try {
+      return {
+        layout: computePageLayout(
+          { widthPt, heightPt, rotation },
+          width,
+          devicePixelRatio,
+        ),
+        layoutError: null as string | null,
+      }
+    } catch {
+      // Une page aux dimensions invalides ne doit pas faire planter l'arbre.
+      return { layout: null, layoutError: INVALID_DIMENSIONS_ERROR }
+    }
+  }, [widthPt, heightPt, rotation, width, devicePixelRatio])
 
   useEffect(() => {
+    if (!layout) return undefined
+
+    const currentLayout = layout
     let cancelled = false
     let renderTask: RenderTask | null = null
     const canvas = canvasRef.current
 
-    if (!canvas) return
+    if (!canvas) return undefined
 
-    setError(null)
-    canvas.width = layout.canvasWidth
-    canvas.height = layout.canvasHeight
+    setRenderError(null)
+    canvas.width = currentLayout.canvasWidth
+    canvas.height = currentLayout.canvasHeight
     canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
 
     doc
@@ -46,8 +68,8 @@ export function PdfPage({ doc, page, width, renderOverlay }: PdfPageProps) {
         if (cancelled) return
 
         const viewport = pdfPage.getViewport({
-          scale: layout.renderScale,
-          rotation: page.rotation,
+          scale: currentLayout.renderScale,
+          rotation,
         })
 
         renderTask = pdfPage.render({ canvas, viewport })
@@ -63,21 +85,30 @@ export function PdfPage({ doc, page, width, renderOverlay }: PdfPageProps) {
         ) {
           return
         }
-        setError(friendlyPdfError(reason))
+        setRenderError(friendlyPdfError(reason))
       })
 
     return () => {
       cancelled = true
       renderTask?.cancel()
     }
-  }, [
-    doc,
-    page.index,
-    page.rotation,
-    layout.canvasWidth,
-    layout.canvasHeight,
-    layout.renderScale,
-  ])
+  }, [doc, page.index, rotation, layout])
+
+  if (!layout) {
+    return (
+      <div
+        className="pdf-page"
+        data-testid="pdf-page"
+        data-page-index={page.index}
+        role="group"
+        aria-label={`Page ${page.index + 1}`}
+      >
+        <p className="pdf-page-error" role="alert">
+          {layoutError ?? INVALID_DIMENSIONS_ERROR}
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div
@@ -101,9 +132,9 @@ export function PdfPage({ doc, page, width, renderOverlay }: PdfPageProps) {
         height: layout.cssHeight,
       })}
 
-      {error ? (
+      {renderError ? (
         <p className="pdf-page-error" role="alert">
-          {error}
+          {renderError}
         </p>
       ) : null}
     </div>
