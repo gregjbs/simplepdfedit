@@ -5,14 +5,17 @@ import { useAnnotations } from './hooks/useAnnotations'
 import { PdfViewer } from './components/PdfViewer'
 import { DrawingCanvas } from './components/DrawingCanvas'
 import { SignatureLayer } from './components/SignatureLayer'
+import { TextLayer } from './components/TextLayer'
 import { Toolbar } from './components/Toolbar'
 import { exportPdf, buildFileName } from './lib/exportPdf'
 import { makeSignature, type SignatureImage } from './lib/image'
 import { isPdfFile } from './lib/pdfRender'
 import {
   DEFAULT_PENCIL,
+  DEFAULT_TEXT,
   getPageAnnotations,
   type PencilOptions,
+  type TextOptions,
   type Tool,
 } from './types'
 import './styles.css'
@@ -53,6 +56,9 @@ export default function App() {
     addSignature,
     updateSignature,
     removeSignature,
+    addText,
+    updateText,
+    removeText,
     clearPage,
     reset: resetAnnotations,
   } = useAnnotations()
@@ -60,6 +66,11 @@ export default function App() {
   const [fileName, setFileName] = useState<string | null>(null)
   const [tool, setTool] = useState<Tool>('pencil')
   const [pencil, setPencil] = useState<PencilOptions>(DEFAULT_PENCIL)
+  const [textOptions, setTextOptions] = useState<TextOptions>(DEFAULT_TEXT)
+  const [selectedText, setSelectedText] = useState<{
+    pageIndex: number
+    id: string
+  } | null>(null)
   const [dragActive, setDragActive] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
@@ -88,6 +99,7 @@ export default function App() {
       if (loaded) {
         setFileName(file.name)
         setTool('pencil')
+        setSelectedText(null)
         resetAnnotations()
       }
       setAnnotationsAvailable(true)
@@ -128,9 +140,36 @@ export default function App() {
     setExporting(false)
     setExportError(null)
     setAnnotationsAvailable(true)
+    setSelectedText(null)
     resetAnnotations()
     reset()
   }
+
+  const handleToolChange = useCallback((next: Tool) => {
+    setTool(next)
+    // Changer d'outil quitte la sélection de texte.
+    setSelectedText(null)
+  }, [])
+
+  const handleTextOptionsChange = useCallback(
+    (next: TextOptions) => {
+      setTextOptions(next)
+      if (selectedText) {
+        updateText(selectedText.pageIndex, selectedText.id, {
+          size: next.size,
+          color: next.color,
+        })
+      }
+    },
+    [selectedText, updateText],
+  )
+
+  // Une suppression, un effacement ou un undo peut faire disparaître le texte
+  // sélectionné : on quitte alors la sélection.
+  const handleUndo = useCallback(() => {
+    setSelectedText(null)
+    undo()
+  }, [undo])
 
   const handleSignatureSelect = useCallback(
     (image: SignatureImage) => {
@@ -172,7 +211,11 @@ export default function App() {
   )
 
   const handleClearPage = () => {
-    clearPage(getActivePageIndex())
+    const pageIndex = getActivePageIndex()
+    clearPage(pageIndex)
+    setSelectedText((current) =>
+      current && current.pageIndex === pageIndex ? null : current,
+    )
   }
 
   const handleExport = useCallback(async () => {
@@ -252,15 +295,17 @@ export default function App() {
       {status === 'ready' ? (
         <Toolbar
           tool={tool}
-          onToolChange={setTool}
+          onToolChange={handleToolChange}
           pencil={pencil}
           onPencilChange={setPencil}
+          text={textOptions}
+          onTextChange={handleTextOptionsChange}
           onSignatureSelect={handleSignatureSelect}
           canUndo={canUndo}
           canClear={hasAnnotations}
           exporting={exporting}
           exportError={exportError}
-          onUndo={undo}
+          onUndo={handleUndo}
           onClearPage={handleClearPage}
           onExport={() => void handleExport()}
         />
@@ -287,7 +332,7 @@ export default function App() {
             aria-labelledby="empty-title"
           >
             <h1 id="empty-title">Annoter un PDF</h1>
-            <p>Crayon et signature, directement dans le navigateur.</p>
+            <p>Crayon, signature et texte, directement dans le navigateur.</p>
 
             <div className="empty-actions">
               <button
@@ -358,8 +403,8 @@ export default function App() {
                   annotations,
                   pageIndex,
                 )
-                // L'épaisseur du trait se met à l'échelle de la largeur
-                // AFFICHÉE (rotation comprise), pas de la largeur non pivotée.
+                // Largeur AFFICHÉE (rotation comprise) : sert à l'épaisseur du
+                // trait et à la conversion des tailles de texte en pixels.
                 const displayedWidthPt =
                   page.rotation === 90 || page.rotation === 270
                     ? page.heightPt
@@ -395,6 +440,53 @@ export default function App() {
                       widthPt={pencil.width}
                       strokes={pageAnnotations.strokes}
                       onCommit={(stroke) => addStroke(pageIndex, stroke)}
+                    />
+                    <TextLayer
+                      pageIndex={pageIndex}
+                      width={size.width}
+                      height={size.height}
+                      pageWidthPt={displayedWidthPt}
+                      active={tool === 'text'}
+                      texts={pageAnnotations.texts}
+                      selectedId={
+                        selectedText?.pageIndex === pageIndex
+                          ? selectedText.id
+                          : null
+                      }
+                      defaultSize={textOptions.size}
+                      defaultColor={textOptions.color}
+                      onCreate={(text) => {
+                        addText(pageIndex, text)
+                        setSelectedText({ pageIndex, id: text.id })
+                      }}
+                      onChange={(id, patch) =>
+                        updateText(pageIndex, id, patch)
+                      }
+                      onRemove={(id) => {
+                        removeText(pageIndex, id)
+                        setSelectedText((current) =>
+                          current &&
+                          current.pageIndex === pageIndex &&
+                          current.id === id
+                            ? null
+                            : current,
+                        )
+                      }}
+                      onSelect={(id) => {
+                        setSelectedText(id ? { pageIndex, id } : null)
+                        if (!id) return
+                        // Les contrôles reflètent le style du texte sélectionné
+                        // pour ne pas écraser une propriété non modifiée.
+                        const text = pageAnnotations.texts.find(
+                          (entry) => entry.id === id,
+                        )
+                        if (text) {
+                          setTextOptions({
+                            size: text.size,
+                            color: text.color,
+                          })
+                        }
+                      }}
                     />
                   </div>
                 )

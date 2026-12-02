@@ -1,0 +1,71 @@
+.text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+}
+
+.text-layer__text {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  cursor: move;
+  touch-action: none;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: pre;
+}
+
+.text-layer__text--selected {
+  outline: 2px dashed var(--accent, #1d4ed8);
+  outline-offset: 3px;
+}
+
+.text-layer__text:focus-visible {
+  outline: 2px dashed var(--accent, #1d4ed8);
+  outline-offset: 3px;
+}
+
+.text-layer__editor {
+  display: block;
+  min-width: 4ch;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  outline: none;
+  overflow: hidden;
+  resize: none;
+  caret-color: var(--accent, #1d4ed8);
+}
+
+.text-layer__text--editing {
+  outline: 1px dashed var(--accent, #1d4ed8);
+  outline-offset: 3px;
+  cursor: text;
+}
+
+.text-layer__remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border, #e3e6ea);
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  color: var(--danger, #dc2626);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.text-layer__remove:focus-visible {
+  outline: 2px solid var(--accent, #1d4ed8);
+  outline-offset: 2px;
+}

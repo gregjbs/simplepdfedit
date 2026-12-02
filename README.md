@@ -1,6 +1,6 @@
 # SimpleTimPDF
 
-Annotez un PDF directement dans le navigateur : un **crayon** pour dessiner, une **signature** par insertion d'image. Aucun serveur, le fichier ne quitte jamais la machine.
+Annotez un PDF directement dans le navigateur : un **crayon** pour dessiner, une **signature** par insertion d'image et des **zones de texte**. Aucun serveur, le fichier ne quitte jamais la machine.
 
 ## Démarrage
 
@@ -14,6 +14,7 @@ npm run dev        # http://localhost:5173
 - Ouvrir un PDF par le bouton **Ouvrir un PDF** ou par glisser-déposer.
 - **Crayon** : tracé libre, 3 couleurs (noir, bleu, rouge) et 3 épaisseurs.
 - **Signature** : import d'une image PNG/JPG (normalisée en PNG transparent), placement centré sur la page visible, déplacement, redimensionnement et suppression (bouton ou touche `Suppr`).
+- **Texte** : clic sur la page pour créer une zone, édition multiligne (Entrée = nouvelle ligne), 3 tailles (10/14/20 pt) et 3 couleurs, déplacement, suppression et export dans les quatre rotations.
 - **Annuler** pas à pas et **Effacer la page**.
 - **Télécharger** le PDF aplati, sous le nom `<nom-original>-modifie.pdf`.
 - Tout est local : aucune requête réseau, le document ne quitte pas la machine.
@@ -21,8 +22,8 @@ npm run dev        # http://localhost:5173
 ## Utilisation
 
 1. Ouvrir un PDF (3 pages de test disponibles dans `public/fixtures/`).
-2. Choisir l'outil **Crayon** ou **Signature** dans la barre d'outils.
-3. Dessiner sur la page, ou importer une signature puis la déplacer/redimensionner.
+2. Choisir l'outil **Crayon**, **Signature** ou **Texte** dans la barre d'outils.
+3. Dessiner sur la page, importer une signature puis la déplacer/redimensionner, ou cliquer sur la page pour créer une zone de texte puis la déplacer.
 4. Utiliser **Annuler** en cas d'erreur, **Effacer la page** pour repartir de zéro.
 5. Cliquer sur **Télécharger** pour récupérer le PDF annoté.
 
@@ -35,6 +36,7 @@ npm run dev        # http://localhost:5173
 - Un fichier invalide (non-PDF, PDF corrompu ou protégé par mot de passe) est refusé **sans détruire** le document ni les annotations en cours.
 - Un fichier invalide déposé **pendant un chargement** est ignoré : le chargement en cours continue.
 - L'édition se fait au pointeur (souris/tactile) ; le redimensionnement n'a pas d'équivalent clavier.
+- **Texte** : les retours à la ligne sont manuels (pas de retour automatique), la police est Helvetica et les caractères non encodables en WinAnsi (emoji, CJK) sont remplacés par `?` à l'export.
 - DPR plafonné à 2 pour limiter la mémoire.
 - Les PDF très exotiques (polices CJK non embarquées, CMaps) peuvent ne pas s'afficher correctement : ces ressources ne sont pas embarquées.
 
@@ -105,7 +107,7 @@ Ordre de merge : `feat/pdf-engine` → `feat/export` → `feat/pencil` → `feat
 
 ## Résultats
 
-- **205 tests unitaires** (Vitest) et **18 tests E2E** (Playwright) verts, dont des tests de bout en bout qui rouvrent le PDF téléchargé avec `pdf-lib` pour vérifier les tracés, les couleurs, les images et les rotations.
+- **269 tests unitaires** (Vitest) et **24 tests E2E** (Playwright) verts, dont des tests de bout en bout qui rouvrent le PDF téléchargé avec `pdf-lib` et `pdf.js` pour vérifier les tracés, les couleurs, les images, les textes et les rotations.
 - Build de production et lint verts.
 - Audit qualité indépendant final : **GO**. Les trois réserves majeures (ratio des signatures, conservation du document sur PDF invalide, déterminisme E2E) ont été corrigées et revérifiées par mesure.
 - Aucune requête réseau externe sur le parcours de référence.

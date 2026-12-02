@@ -1,7 +1,8 @@
 import { PencilControls } from './PencilControls'
 import { SignaturePicker } from './SignaturePicker'
+import { TextControls } from './TextControls'
 import type { SignatureImage } from '../lib/image'
-import type { PencilOptions, Tool } from '../types'
+import type { PencilOptions, TextOptions, Tool } from '../types'
 import './Toolbar.css'
 
 export type ToolbarProps = {
@@ -9,6 +10,8 @@ export type ToolbarProps = {
   onToolChange: (tool: Tool) => void
   pencil: PencilOptions
   onPencilChange: (options: PencilOptions) => void
+  text: TextOptions
+  onTextChange: (options: TextOptions) => void
   onSignatureSelect: (image: SignatureImage) => void
   canUndo: boolean
   canClear: boolean
@@ -28,6 +31,8 @@ export function Toolbar({
   onToolChange,
   pencil,
   onPencilChange,
+  text,
+  onTextChange,
   onSignatureSelect,
   canUndo,
   canClear,
@@ -62,10 +67,26 @@ export function Toolbar({
           >
             Signature
           </button>
+          <button
+            type="button"
+            className="button toolbar__tool"
+            aria-pressed={tool === 'text'}
+            onClick={() => onToolChange('text')}
+          >
+            Texte
+          </button>
         </div>
 
         {tool === 'pencil' ? (
           <PencilControls options={pencil} onChange={onPencilChange} />
+        ) : null}
+
+        {tool === 'text' ? (
+          <TextControls
+            size={text.size}
+            color={text.color}
+            onChange={onTextChange}
+          />
         ) : null}
 
         <SignaturePicker onSelect={onSignatureSelect} />

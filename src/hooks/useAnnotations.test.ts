@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { Signature, Stroke } from '../types'
+import type { Signature, Stroke, TextAnnotation } from '../types'
 import { useAnnotations } from './useAnnotations'
 
 function makeStroke(id: string, y = 0.1): Stroke {
@@ -20,6 +20,17 @@ function makeSignature(id: string): Signature {
     y: 0.2,
     w: 0.3,
     h: 0.1,
+  }
+}
+
+function makeText(id: string, text = 'Bonjour'): TextAnnotation {
+  return {
+    id,
+    text,
+    x: 0.25,
+    y: 0.25,
+    size: 14,
+    color: '#111111',
   }
 }
 
@@ -241,5 +252,129 @@ describe('useAnnotations', () => {
     expect(result.current.annotations[0]).not.toBe(beforePage)
     expect(result.current.annotations[0].strokes).not.toBe(beforeStrokes)
     expect(result.current.annotations[0].strokes).toHaveLength(2)
+  })
+})
+
+describe('useAnnotations — textes', () => {
+  it('ajoute un texte sur la page demandée', () => {
+    const { result } = renderHook(() => useAnnotations())
+    const text = makeText('t1')
+
+    act(() => result.current.addText(1, text))
+
+    expect(result.current.annotations[1].texts).toEqual([text])
+    expect(result.current.annotations[1].signatures).toEqual([])
+    expect(result.current.annotations[1].strokes).toEqual([])
+    expect(Object.keys(result.current.annotations)).toEqual(['1'])
+    expect(result.current.canUndo).toBe(true)
+  })
+
+  it('met à jour le contenu et la position d’un texte sans muter l’original', () => {
+    const { result } = renderHook(() => useAnnotations())
+    act(() => result.current.addText(0, makeText('t1')))
+
+    const beforePage = result.current.annotations[0]
+    const beforeText = beforePage.texts[0]
+
+    act(() =>
+      result.current.updateText(0, 't1', {
+        text: 'Deux\nlignes',
+        x: 0.5,
+        y: 0.6,
+        size: 20,
+        color: '#dc2626',
+      }),
+    )
+
+    expect(result.current.annotations[0].texts[0]).toMatchObject({
+      id: 't1',
+      text: 'Deux\nlignes',
+      x: 0.5,
+      y: 0.6,
+      size: 20,
+      color: '#dc2626',
+    })
+    expect(beforeText).toMatchObject({ text: 'Bonjour', x: 0.25, y: 0.25 })
+    expect(result.current.annotations[0]).not.toBe(beforePage)
+    expect(result.current.annotations[0].texts).not.toBe(beforePage.texts)
+  })
+
+  it('supprime un texte et retire la page devenue vide', () => {
+    const { result } = renderHook(() => useAnnotations())
+    act(() => result.current.addText(0, makeText('t1')))
+
+    act(() => result.current.removeText(0, 't1'))
+
+    expect(result.current.annotations).toEqual({})
+    expect(result.current.canUndo).toBe(true)
+  })
+
+  it('efface aussi les textes d’une page', () => {
+    const { result } = renderHook(() => useAnnotations())
+    act(() => {
+      result.current.addStroke(0, makeStroke('s1'))
+      result.current.addText(0, makeText('t1'))
+    })
+
+    act(() => result.current.clearPage(0))
+
+    expect(result.current.annotations).toEqual({})
+  })
+
+  it('ignore les opérations sur un texte ou une page inconnus sans historiser', () => {
+    const { result } = renderHook(() => useAnnotations())
+    act(() => result.current.addText(0, makeText('t1')))
+    const before = result.current.annotations
+
+    act(() => result.current.updateText(0, 'inconnu', { text: 'X' }))
+    act(() => result.current.updateText(3, 't1', { text: 'X' }))
+    act(() => result.current.removeText(0, 'inconnu'))
+    act(() => result.current.removeText(3, 't1'))
+
+    expect(result.current.annotations).toBe(before)
+
+    // Une seule entrée d'historique : l'ajout initial.
+    act(() => result.current.undo())
+    expect(result.current.annotations).toEqual({})
+  })
+
+  it('n’historise pas une mise à jour identique', () => {
+    const { result } = renderHook(() => useAnnotations())
+    act(() => result.current.addText(0, makeText('t1')))
+    const before = result.current.annotations
+
+    act(() => result.current.updateText(0, 't1', { x: 0.25, y: 0.25 }))
+
+    expect(result.current.annotations).toBe(before)
+
+    act(() => result.current.undo())
+    expect(result.current.annotations).toEqual({})
+  })
+
+  it('annule une édition en une seule étape', () => {
+    const { result } = renderHook(() => useAnnotations())
+    act(() => result.current.addText(0, makeText('t1')))
+
+    act(() => result.current.updateText(0, 't1', { text: 'Modifié' }))
+    act(() => result.current.updateText(0, 't1', { text: 'Modifié encore' }))
+
+    act(() => result.current.undo())
+    expect(result.current.annotations[0].texts[0].text).toBe('Modifié')
+
+    act(() => result.current.undo())
+    expect(result.current.annotations[0].texts[0].text).toBe('Bonjour')
+
+    act(() => result.current.undo())
+    expect(result.current.annotations).toEqual({})
+  })
+
+  it('réinitialise aussi les textes', () => {
+    const { result } = renderHook(() => useAnnotations())
+    act(() => result.current.addText(0, makeText('t1')))
+
+    act(() => result.current.reset())
+
+    expect(result.current.annotations).toEqual({})
+    expect(result.current.canUndo).toBe(false)
   })
 })
