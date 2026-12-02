@@ -1,0 +1,70 @@
+/**
+ * Modèle de données partagé de SimpleTimPDF.
+ *
+ * Toutes les géométries sont exprimées en coordonnées NORMALISÉES (0..1)
+ * par page, avec l'origine en haut à gauche (comme l'écran). Cela rend les
+ * annotations indépendantes du zoom et de la taille d'affichage.
+ */
+
+export type Point = { x: number; y: number }
+
+/** Rectangle normalisé, origine en haut à gauche. */
+export type NormalizedRect = { x: number; y: number; w: number; h: number }
+
+export type Stroke = {
+  id: string
+  /** Couleur hexadécimale, ex. "#111111". */
+  color: string
+  /** Épaisseur en points PDF (1/72 pouce). */
+  width: number
+  /** Polyligne normalisée. */
+  points: Point[]
+}
+
+export type Signature = {
+  id: string
+  /** Image PNG en data URL (transparence conservée). */
+  dataUrl: string
+  /** Coin haut-gauche normalisé. */
+  x: number
+  y: number
+  /** Taille normalisée. */
+  w: number
+  h: number
+}
+
+export type PageAnnotations = {
+  strokes: Stroke[]
+  signatures: Signature[]
+}
+
+/** Clé = index de page (0-based). */
+export type Annotations = Record<number, PageAnnotations>
+
+export type Tool = 'pencil' | 'signature'
+
+export type PencilOptions = {
+  color: string
+  /** Épaisseur en points PDF. */
+  width: number
+}
+
+export const PENCIL_COLORS = ['#111111', '#1d4ed8', '#dc2626'] as const
+
+export const PENCIL_WIDTHS = [1, 2, 4] as const
+
+export const DEFAULT_PENCIL: PencilOptions = {
+  color: PENCIL_COLORS[0],
+  width: PENCIL_WIDTHS[1],
+}
+
+export function emptyPage(): PageAnnotations {
+  return { strokes: [], signatures: [] }
+}
+
+export function getPageAnnotations(
+  annotations: Annotations,
+  pageIndex: number,
+): PageAnnotations {
+  return annotations[pageIndex] ?? emptyPage()
+}
