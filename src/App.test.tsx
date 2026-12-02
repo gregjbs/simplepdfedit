@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { usePdfDocument } from './hooks/usePdfDocument'
@@ -14,7 +15,7 @@ vi.mock('./components/PdfViewer', () => ({
     renderOverlay?: (
       pageIndex: number,
       size: { width: number; height: number },
-    ) => unknown
+    ) => ReactNode
   }) => (
     <div data-testid="mock-pdf-viewer">
       {renderOverlay?.(0, { width: 400, height: 200 })}

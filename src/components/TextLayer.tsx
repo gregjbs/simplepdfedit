@@ -358,7 +358,7 @@ export function TextLayer({
             data-testid="text-box"
             data-text-id={text.id}
             data-selected={selected ? 'true' : 'false'}
-            role="button"
+            role="group"
             tabIndex={active ? 0 : -1}
             aria-label={`Texte ${index + 1}`}
             style={{

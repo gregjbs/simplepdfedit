@@ -175,6 +175,10 @@ function drawText(
   const color = parseColor(text.color)
 
   lines.forEach((rawLine, index) => {
+    // Une ligne vide conserve son index (donc son interligne) mais n'est
+    // pas dessinée.
+    if (rawLine.trim().length === 0) return
+
     const line = sanitizeTextForPdf(rawLine)
     if (line.length === 0) return
 
@@ -200,7 +204,9 @@ function drawText(
 }
 
 function hasVisibleText(texts: TextAnnotation[]): boolean {
-  return texts.some((text) => splitTextLines(text.text).length > 0)
+  return texts.some((text) =>
+    splitTextLines(text.text).some((line) => line.trim().length > 0),
+  )
 }
 
 /** Normalise un angle PDF quelconque vers le type `Rotation`. */

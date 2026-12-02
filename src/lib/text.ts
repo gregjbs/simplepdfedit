@@ -63,12 +63,11 @@ export function sanitizeTextForPdf(text: string): string {
 }
 
 /**
- * Découpe un texte multiligne sur `\n`, `\r\n` ou `\r`, en ignorant les
- * lignes vides ou composées uniquement d'espaces. Les espaces internes et
- * de bordure d'une ligne non vide sont conservés.
+ * Découpe un texte multiligne sur `\n`, `\r\n` ou `\r`. Les lignes vides et
+ * les lignes d'espaces sont conservées : l'export s'en sert pour préserver
+ * les sauts verticaux. Les espaces internes et de bordure sont aussi
+ * conservés.
  */
 export function splitTextLines(text: string): string[] {
-  return text
-    .split(/\r\n|\r|\n/)
-    .filter((line) => line.trim().length > 0)
+  return text.split(/\r\n|\r|\n/)
 }

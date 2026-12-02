@@ -472,9 +472,21 @@ export default function App() {
                             : current,
                         )
                       }}
-                      onSelect={(id) =>
+                      onSelect={(id) => {
                         setSelectedText(id ? { pageIndex, id } : null)
-                      }
+                        if (!id) return
+                        // Les contrôles reflètent le style du texte sélectionné
+                        // pour ne pas écraser une propriété non modifiée.
+                        const text = pageAnnotations.texts.find(
+                          (entry) => entry.id === id,
+                        )
+                        if (text) {
+                          setTextOptions({
+                            size: text.size,
+                            color: text.color,
+                          })
+                        }
+                      }}
                     />
                   </div>
                 )
