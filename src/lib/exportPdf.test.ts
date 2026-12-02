@@ -863,7 +863,7 @@ describe('textes exportés', () => {
     }
   })
 
-  it('gère plusieurs lignes, les accents et ignore les lignes vides', async () => {
+  it('conserve l’espacement des lignes vides', async () => {
     const original = await buildSinglePageOriginal(0)
     const exported = await exportPdf(
       original,
@@ -880,9 +880,27 @@ describe('textes exportés', () => {
       'Deuxième ligne',
     ])
     expect(placements[0].size).toBe(20)
-    // Interligne 1,2 × 20 = 24 points, vers le bas (donc y diminue).
-    expect(placements[0].y - placements[1].y).toBeCloseTo(24, 6)
+    // Ligne vide conservée : deux interlignes de 1,2 × 20 = 48 points.
+    expect(placements[0].y - placements[1].y).toBeCloseTo(48, 6)
     expect(fontCount(reloaded, 0)).toBe(1)
+  })
+
+  it('conserve le saut vertical d’une ligne vide entre deux lignes', async () => {
+    const original = await buildSinglePageOriginal(0)
+    const exported = await exportPdf(
+      original,
+      singlePage(0),
+      textOnly([{ text: 'Ligne 1\n\nLigne 3', y: 0.2, size: 14 }]),
+    )
+    const reloaded = await PDFDocument.load(exported)
+    const placements = readTextPlacements(readContent(reloaded, 0))
+
+    expect(placements.map((placement) => placement.text)).toEqual([
+      'Ligne 1',
+      'Ligne 3',
+    ])
+    // 2 × 1,2 × 14 = 33,6 points entre la première et la troisième ligne.
+    expect(placements[0].y - placements[1].y).toBeCloseTo(33.6, 6)
   })
 
   it('sanitise les caractères non encodables en WinAnsi', async () => {

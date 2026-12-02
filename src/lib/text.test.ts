@@ -14,10 +14,10 @@ describe('splitTextLines', () => {
     expect(splitTextLines('a\r\nb\rc')).toEqual(['a', 'b', 'c'])
   })
 
-  it('ignore les lignes vides ou composées d’espaces', () => {
-    expect(splitTextLines('a\n\n  \nb')).toEqual(['a', 'b'])
-    expect(splitTextLines('')).toEqual([])
-    expect(splitTextLines('\n\n')).toEqual([])
+  it('conserve les lignes vides, y compris les lignes d’espaces', () => {
+    expect(splitTextLines('a\n\n  \nb')).toEqual(['a', '', '  ', 'b'])
+    expect(splitTextLines('')).toEqual([''])
+    expect(splitTextLines('\n\n')).toEqual(['', '', ''])
   })
 
   it('conserve les espaces internes et en bordure d’une ligne non vide', () => {

@@ -7,9 +7,36 @@ vi.mock('./hooks/usePdfDocument', () => ({
   usePdfDocument: vi.fn(),
 }))
 
+vi.mock('./components/PdfViewer', () => ({
+  PdfViewer: ({
+    renderOverlay,
+  }: {
+    renderOverlay?: (
+      pageIndex: number,
+      size: { width: number; height: number },
+    ) => unknown
+  }) => (
+    <div data-testid="mock-pdf-viewer">
+      {renderOverlay?.(0, { width: 400, height: 200 })}
+    </div>
+  ),
+}))
+
 const mockedUsePdfDocument = vi.mocked(usePdfDocument)
 const openFile = vi.fn<(file: File) => Promise<boolean>>()
 const reset = vi.fn()
+
+const PAGE_RECT = {
+  x: 0,
+  y: 0,
+  top: 0,
+  left: 0,
+  right: 400,
+  bottom: 200,
+  width: 400,
+  height: 200,
+  toJSON: () => ({}),
+} as DOMRect
 
 function mockState(
   overrides: Partial<ReturnType<typeof usePdfDocument>> = {},
@@ -131,5 +158,66 @@ describe('App — état d’erreur', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fermer le document' }))
 
     expect(reset).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('App — styles de texte', () => {
+  function readyState() {
+    mockState({
+      status: 'ready',
+      bytes: new Uint8Array([1]),
+      doc: {} as never,
+      pages: [{ index: 0, widthPt: 200, heightPt: 100, rotation: 0 }],
+    })
+  }
+
+  it('synchronise les contrôles avec le texte sélectionné sans écraser sa couleur', () => {
+    readyState()
+    render(<App />)
+
+    const layer = screen.getByTestId('text-layer')
+    vi.spyOn(layer, 'getBoundingClientRect').mockReturnValue(PAGE_RECT)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Texte' }))
+
+    // A : 14 pt / noir, créé avec les réglages par défaut.
+    fireEvent.click(layer, { clientX: 50, clientY: 50 })
+    fireEvent.keyDown(screen.getByTestId('text-editor'), { key: 'Escape' })
+
+    // Quitte la sélection, puis passe les réglages par défaut à 20 pt / rouge.
+    fireEvent.click(screen.getByRole('button', { name: 'Crayon' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Texte' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Taille 20' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Couleur rouge' }))
+
+    // B : 20 pt / rouge.
+    fireEvent.click(layer, { clientX: 250, clientY: 120 })
+    fireEvent.keyDown(screen.getByTestId('text-editor'), { key: 'Escape' })
+
+    // Sélectionne A : les contrôles doivent refléter SON style.
+    fireEvent.click(screen.getAllByTestId('text-box')[0])
+
+    expect(screen.getByRole('button', { name: 'Taille 14' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'Taille 20' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    expect(
+      screen.getByRole('button', { name: 'Couleur noire' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      screen.getByRole('button', { name: 'Couleur rouge' }),
+    ).toHaveAttribute('aria-pressed', 'false')
+
+    // Change seulement la taille : la couleur noire de A doit être conservée.
+    fireEvent.click(screen.getByRole('button', { name: 'Taille 20' }))
+
+    const boxes = screen.getAllByTestId('text-box')
+    expect(boxes[0].style.color).toBe('rgb(17, 17, 17)')
+    expect(boxes[0].style.fontSize).toBe('40px')
+    expect(boxes[1].style.color).toBe('rgb(220, 38, 38)')
   })
 })

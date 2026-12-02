@@ -101,7 +101,9 @@ describe('TextLayer — rendu et sélection', () => {
 
     const box = screen.getByTestId('text-box')
     expect(box).toHaveAttribute('data-text-id', 'text-1')
-    expect(box).toHaveAttribute('role', 'button')
+    expect(box).toHaveAttribute('role', 'group')
+    expect(box).toHaveAttribute('aria-label', 'Texte 1')
+    expect(screen.getByRole('group', { name: 'Texte 1' })).toBe(box)
     expect(box).toHaveAttribute('tabindex', '0')
     expect(box.style.left).toBe('10%')
     expect(box.style.top).toBe('10%')

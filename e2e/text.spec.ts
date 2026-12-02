@@ -73,6 +73,27 @@ test('crée un texte multiligne, le règle, le déplace et l’exporte', async (
   await expect(page.getByTestId('text-editor')).toHaveCount(0)
   const textBox = page.getByTestId('text-box').first()
   await expect(textBox).toHaveText(/Bonjour\s+Monde/)
+  // La boîte est un groupe neutre, pas un bouton contenant un textarea.
+  await expect(page.getByRole('group', { name: 'Texte 1' })).toBeVisible()
+
+  // Le bouton de suppression est à l'intérieur de la boîte (non clippé).
+  const removePlacement = await page
+    .getByTestId('text-remove')
+    .evaluate((element) => {
+      const style = getComputedStyle(element)
+      return {
+        top: style.top,
+        right: style.right,
+        width: style.width,
+        height: style.height,
+      }
+    })
+  expect(removePlacement).toEqual({
+    top: '2px',
+    right: '2px',
+    width: '24px',
+    height: '24px',
+  })
 
   const initialFontSize = await textBox.evaluate(
     (element) => parseFloat(getComputedStyle(element).fontSize),
@@ -112,6 +133,65 @@ test('crée un texte multiligne, le règle, le déplace et l’exporte', async (
   expect(added.map((item) => item.str).join(' ')).toContain('Bonjour')
   expect(added.map((item) => item.str).join(' ')).toContain('Monde')
   expect(added.every((item) => item.transform[0] > 0.99)).toBe(true)
+})
+
+test('sélectionne un texte au style non courant sans écraser sa couleur', async ({
+  page,
+}) => {
+  await openPdf(page)
+  await selectTextTool(page)
+
+  // A : 14 pt / noir (réglages par défaut).
+  await createText(page, 60, 80)
+  await page.keyboard.type('Alpha')
+  await page.keyboard.press('Escape')
+
+  // Sans sélection, passe les réglages par défaut à 20 pt / rouge.
+  await page.getByRole('button', { name: 'Crayon' }).click()
+  await page.getByRole('button', { name: 'Texte', exact: true }).click()
+  await page.getByRole('button', { name: 'Taille 20' }).click()
+  await page.getByRole('button', { name: 'Couleur rouge' }).click()
+
+  // B : 20 pt / rouge.
+  await createText(page, 220, 160)
+  await page.keyboard.type('Beta')
+  await page.keyboard.press('Escape')
+
+  // Sélectionne A : les contrôles doivent afficher son style 14 pt / noir.
+  const alpha = page.getByTestId('text-box').filter({ hasText: 'Alpha' })
+  await alpha.click()
+  await expect(page.getByRole('button', { name: 'Taille 14' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByRole('button', { name: 'Taille 20' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+  await expect(
+    page.getByRole('button', { name: 'Couleur noire' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await expect(
+    page.getByRole('button', { name: 'Couleur rouge' }),
+  ).toHaveAttribute('aria-pressed', 'false')
+  await expect(alpha).toHaveCSS('color', 'rgb(17, 17, 17)')
+
+  const before = await alpha.evaluate((element) =>
+    parseFloat(getComputedStyle(element).fontSize),
+  )
+
+  // Change seulement la taille : la couleur noire de A doit survivre.
+  await page.getByRole('button', { name: 'Taille 20' }).click()
+
+  const after = await alpha.evaluate((element) =>
+    parseFloat(getComputedStyle(element).fontSize),
+  )
+  expect(after).toBeGreaterThan(before)
+  await expect(alpha).toHaveCSS('color', 'rgb(17, 17, 17)')
+
+  // B reste rouge et inchangé.
+  const beta = page.getByTestId('text-box').filter({ hasText: 'Beta' })
+  await expect(beta).toHaveCSS('color', 'rgb(220, 38, 38)')
 })
 
 test('édite, supprime, annule et efface un texte', async ({ page }) => {
