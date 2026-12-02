@@ -136,8 +136,17 @@ describe('makeSignature', () => {
     height: 100,
   }
 
+  const A4_WIDTH = 595.28
+  const A4_HEIGHT = 841.89
+  const A4_ASPECT = A4_WIDTH / A4_HEIGHT
+  const ROTATED_A4_ASPECT = A4_HEIGHT / A4_WIDTH
+
+  function displayedRatio(signature: { w: number; h: number }, pageAspect: number) {
+    return (signature.w * pageAspect) / signature.h
+  }
+
   it('centre une signature de 25 % de largeur en conservant le ratio', () => {
-    const signature = makeSignature(landscape)
+    const signature = makeSignature(landscape, 1)
 
     expect(signature.dataUrl).toBe(PNG_DATA_URL)
     expect(signature.w).toBe(0.25)
@@ -147,37 +156,123 @@ describe('makeSignature', () => {
     expect(signature.id).not.toBe('')
   })
 
+  it('conserve le ratio affiché sur une page A4 portrait', () => {
+    const signature = makeSignature(
+      { dataUrl: PNG_DATA_URL, width: 480, height: 180 },
+      A4_ASPECT,
+    )
+
+    expect(signature.w).toBeCloseTo(0.25)
+    expect(signature.h).toBeCloseTo(0.0662883512)
+    expect(signature.x).toBeCloseTo(0.375)
+    expect(signature.y).toBeCloseTo(0.4668558244)
+    expect(displayedRatio(signature, A4_ASPECT)).toBeCloseTo(480 / 180)
+  })
+
+  it('conserve le ratio affiché sur une page A4 tournée de 90°', () => {
+    const signature = makeSignature(
+      { dataUrl: PNG_DATA_URL, width: 480, height: 180 },
+      ROTATED_A4_ASPECT,
+    )
+
+    expect(signature.w).toBeCloseTo(0.25)
+    expect(signature.h).toBeCloseTo(0.1325883408)
+    expect(signature.y).toBeCloseTo(0.4337058296)
+    expect(displayedRatio(signature, ROTATED_A4_ASPECT)).toBeCloseTo(480 / 180)
+  })
+
+  it('reproduit l’ancien calcul sur une page carrée', () => {
+    const signature = makeSignature(
+      { dataUrl: PNG_DATA_URL, width: 480, height: 180 },
+      1,
+    )
+
+    expect(signature.w).toBe(0.25)
+    expect(signature.h).toBeCloseTo(0.09375)
+    expect(displayedRatio(signature, 1)).toBeCloseTo(480 / 180)
+  })
+
+  it('conserve le ratio affiché pour une image portrait sur A4', () => {
+    const signature = makeSignature(
+      { dataUrl: PNG_DATA_URL, width: 480, height: 960 },
+      A4_ASPECT,
+    )
+
+    expect(signature.w).toBeCloseTo(0.25)
+    expect(signature.h).toBeCloseTo(0.3535378731)
+    expect(displayedRatio(signature, A4_ASPECT)).toBeCloseTo(480 / 960)
+  })
+
+  it('conserve le ratio affiché pour des aspects de page 0,5 / 1 / 2', () => {
+    for (const pageAspect of [0.5, 1, 2]) {
+      const signature = makeSignature(
+        { dataUrl: PNG_DATA_URL, width: 480, height: 180 },
+        pageAspect,
+      )
+      const ratio = displayedRatio(signature, pageAspect)
+      expect(ratio).toBeCloseTo(480 / 180)
+    }
+  })
+
   it('plafonne la hauteur à 0,4 en réduisant la largeur proportionnellement', () => {
-    const signature = makeSignature({ dataUrl: PNG_DATA_URL, width: 100, height: 400 })
+    const signature = makeSignature(
+      { dataUrl: PNG_DATA_URL, width: 100, height: 400 },
+      1,
+    )
 
     expect(signature.h).toBeCloseTo(0.4)
     expect(signature.w).toBeCloseTo(0.1)
     expect(signature.x).toBeCloseTo(0.45)
     expect(signature.y).toBeCloseTo(0.3)
-    expect(signature.w / signature.h).toBeCloseTo(100 / 400)
+    expect(displayedRatio(signature, 1)).toBeCloseTo(100 / 400)
+  })
+
+  it('conserve le ratio affiché en plafonnant une image haute sur A4', () => {
+    const signature = makeSignature(
+      { dataUrl: PNG_DATA_URL, width: 480, height: 1920 },
+      A4_ASPECT,
+    )
+
+    expect(signature.h).toBeCloseTo(0.4)
+    expect(signature.w).toBeCloseTo(0.1414275635)
+    expect(displayedRatio(signature, A4_ASPECT)).toBeCloseTo(480 / 1920)
   })
 
   it('garantit une hauteur minimale de 0,05 pour une image très large', () => {
-    const signature = makeSignature({ dataUrl: PNG_DATA_URL, width: 1200, height: 200 })
+    const signature = makeSignature(
+      { dataUrl: PNG_DATA_URL, width: 1200, height: 200 },
+      1,
+    )
 
     expect(signature.h).toBeCloseTo(0.05)
     expect(signature.w).toBeCloseTo(0.3)
     expect(signature.x).toBeCloseTo(0.35)
     expect(signature.y).toBeCloseTo(0.475)
-    expect(signature.w / signature.h).toBeCloseTo(1200 / 200)
+    expect(displayedRatio(signature, 1)).toBeCloseTo(1200 / 200)
   })
 
-  it('borne à 1 la largeur d’une image extrêmement large', () => {
-    const signature = makeSignature({ dataUrl: PNG_DATA_URL, width: 4000, height: 100 })
+  it('borne à 1 la largeur d’une image extrêmement large (ratio prioritaire)', () => {
+    const signature = makeSignature(
+      { dataUrl: PNG_DATA_URL, width: 4000, height: 100 },
+      1,
+    )
 
-    expect(signature.h).toBeCloseTo(0.05)
     expect(signature.w).toBe(1)
+    expect(signature.h).toBeCloseTo(0.025)
     expect(signature.x).toBeCloseTo(0)
-    expect(signature.y).toBeCloseTo(0.475)
+    expect(signature.y).toBeCloseTo(0.4875)
+    expect(displayedRatio(signature, 1)).toBeCloseTo(4000 / 100)
   })
+
+  it.each([0, -1, Number.NaN])(
+    'rejette un aspect de page invalide (%s)',
+    (pageAspect) => {
+      expect(() => makeSignature(landscape, pageAspect)).toThrow()
+    },
+  )
 
   it('génère un identifiant distinct à chaque appel', () => {
-    expect(makeSignature(landscape).id).not.toBe(makeSignature(landscape).id)
+    expect(makeSignature(landscape, 1).id).not.toBe(makeSignature(landscape, 1).id)
   })
 })
 

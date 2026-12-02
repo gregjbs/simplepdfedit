@@ -118,28 +118,45 @@ function createId(): string {
 
 /**
  * Crée une Signature centrée sur la page, largeur par défaut 25 %, ratio
- * natif conservé. La hauteur est bornée entre 5 % et 40 % : les images très
- * hautes sont plafonnées et les images très larges remontent à 5 % de haut.
+ * natif conservé. `displayedPageAspect` est le rapport largeur/hauteur de la
+ * page telle qu'affichée (rotation comprise) : il est indispensable pour que
+ * la signature ne soit pas déformée sur une page non carrée.
+ *
+ * La hauteur est bornée entre 5 % et 40 %. Si la largeur dépasse 1, le ratio
+ * affiché est prioritaire : w = 1 puis h = aspectPage × (imgH / imgW).
  */
-export function makeSignature(image: SignatureImage): Signature {
+export function makeSignature(
+  image: SignatureImage,
+  displayedPageAspect: number,
+): Signature {
   if (!(image.width > 0) || !(image.height > 0)) {
     throw new Error('Dimensions d’image invalides')
   }
+  if (!(displayedPageAspect > 0) || !Number.isFinite(displayedPageAspect)) {
+    throw new Error('Aspect de page invalide')
+  }
 
-  const aspect = image.width / image.height
+  // h / w pour une signature non déformée dans l'espace normalisé.
+  const normalizedImageRatio =
+    displayedPageAspect * (image.height / image.width)
+
   let w = 0.25
-  let h = w / aspect
+  let h = w * normalizedImageRatio
 
   if (h > 0.4) {
     h = 0.4
-    w = h * aspect
+    w = h / normalizedImageRatio
   } else if (h < 0.05) {
     h = 0.05
-    w = h * aspect
+    w = h / normalizedImageRatio
   }
 
-  w = Math.min(1, w)
-  h = Math.min(1, h)
+  if (w > 1) {
+    // Ratio prioritaire sur la largeur maximale.
+    w = 1
+    h = normalizedImageRatio
+    if (h > 1) h = 1
+  }
 
   return {
     id: createId(),
