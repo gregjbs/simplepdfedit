@@ -297,6 +297,10 @@ export function DrawingCanvas({
       return
     }
 
+    // Page démontée ou redimensionnée en cours de tracé : on ignore le
+    // mouvement plutôt que de laisser normalizePoint lever.
+    if (width <= 0 || height <= 0) return
+
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
