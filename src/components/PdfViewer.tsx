@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { PdfPageInfo } from '../types'
@@ -23,7 +23,8 @@ export function PdfViewer({ doc, pages, renderOverlay }: PdfViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [availableWidth, setAvailableWidth] = useState(0)
 
-  useEffect(() => {
+  // Mesure avant peinture pour éviter une première frame à 320 px.
+  useLayoutEffect(() => {
     const element = containerRef.current
     if (!element) return
 
