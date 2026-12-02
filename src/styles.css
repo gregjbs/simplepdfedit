@@ -283,6 +283,23 @@ body {
   border-radius: var(--radius);
 }
 
+@media (max-width: 640px) {
+  .topbar {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+
+  .topbar .tag {
+    display: none;
+  }
+
+  .doc-name {
+    max-width: 100%;
+    order: 5;
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation: none;
