@@ -120,8 +120,19 @@ describe('displayRectToImagePlacement', () => {
   it('contre-tourne l’image de 180°', () => {
     const placement = displayRectToImagePlacement(REF_RECT, page(180))
 
+    // R180 : x = (1-u)W, y = vH. BL affiché (0.25, 0.75) -> PDF (150, 75).
     expect(placement).toMatchObject({ x: 150, y: 75, width: 100, height: 50 })
     expect(placement.rotationDeg).toBeCloseTo(180, 10)
+  })
+
+  it('contre-tourne l’image de 180° (rectangle asymétrique)', () => {
+    expect(displayRectToImagePlacement(RECT, page(180))).toEqual({
+      x: 175,
+      y: 37.5,
+      width: 75,
+      height: 25,
+      rotationDeg: 180,
+    })
   })
 
   it('contre-tourne l’image de 270°', () => {
