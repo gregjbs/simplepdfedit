@@ -21,7 +21,7 @@ export function displayPointToPdf(point: Point, page: PdfPageInfo): Point {
     case 90:
       return { x: v * width, y: u * height }
     case 180:
-      return { x: (1 - u) * width, y: (1 - v) * height }
+      return { x: (1 - u) * width, y: v * height }
     case 270:
       return { x: (1 - v) * width, y: (1 - u) * height }
     default:
